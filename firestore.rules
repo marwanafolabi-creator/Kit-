@@ -1,0 +1,449 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 24 &&
+             data.avatarElement in ['FEU', 'GLACE', 'TERRE', 'OMBRE'] &&
+             data.xp is int && data.xp >= 0 && data.xp <= 1000000 &&
+             data.shards is int && data.shards >= 0 && data.shards <= 1000000 &&
+             data.passTier in ['GRATUIT', 'ELITE', 'LEGENDE'] &&
+             data.wins is int && data.wins >= 0 && data.wins <= 100000 &&
+             data.matchesPlayed is int && data.matchesPlayed >= 0 && data.matchesPlayed <= 100000 &&
+             data.winStreak is int && data.winStreak >= 0 && data.winStreak <= 10000 &&
+             data.unlockedCardIds is list && data.unlockedCardIds.size() >= 1 && data.unlockedCardIds.size() <= 120 &&
+             data.unlockedCardIds[0] is string &&
+             data.deckCardIds is list && data.deckCardIds.size() >= 3 && data.deckCardIds.size() <= 6 &&
+             data.deckCardIds[0] is string &&
+             data.cardLevels is map && data.cardLevels.size() <= 120 &&
+             data.claimedFreeTiers is list && data.claimedFreeTiers.size() <= 15 &&
+             (data.claimedFreeTiers.size() == 0 || data.claimedFreeTiers[0] is int) &&
+             data.claimedPremiumTiers is list && data.claimedPremiumTiers.size() <= 15 &&
+             (data.claimedPremiumTiers.size() == 0 || data.claimedPremiumTiers[0] is int) &&
+             (!('fcmToken' in data) || (data.fcmToken is string && data.fcmToken.size() <= 512)) &&
+             (!('guildName' in data) || (data.guildName is string && data.guildName.size() <= 40)) &&
+             (!('clearedCities' in data) || (data.clearedCities is list && data.clearedCities.size() <= 10)) &&
+             (!('collectedChestCities' in data) || (data.collectedChestCities is list && data.collectedChestCities.size() <= 10)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMatchRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.opponentName is string && data.opponentName.size() >= 1 && data.opponentName.size() <= 40 &&
+             data.modeLabel is string && data.modeLabel.size() >= 1 && data.modeLabel.size() <= 30 &&
+             data.won is bool &&
+             data.xpEarned is int && data.xpEarned >= 0 && data.xpEarned <= 5000 &&
+             data.shardsEarned is int && data.shardsEarned >= 0 && data.shardsEarned <= 5000 &&
+             data.turns is int && data.turns >= 1 && data.turns <= 200 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidDuel(data) {
+      return data.roomCode is string && data.roomCode.size() >= 3 && data.roomCode.size() <= 16 &&
+             data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 24 &&
+             data.guestUid is string && data.guestUid.size() <= 128 &&
+             data.guestName is string && data.guestName.size() <= 24 &&
+             data.participantUids is list && data.participantUids.size() >= 1 && data.participantUids.size() <= 2 &&
+             data.participantUids[0] is string &&
+             data.status in ['waiting', 'active', 'finished'] &&
+             data.winnerUid is string && data.winnerUid.size() <= 128 &&
+             data.turnUid is string && data.turnUid.size() >= 1 && data.turnUid.size() <= 128 &&
+             data.turnNumber is int && data.turnNumber >= 1 && data.turnNumber <= 200 &&
+             data.hostHp is int && data.hostHp >= 0 && data.hostHp <= 50 &&
+             data.guestHp is int && data.guestHp >= 0 && data.guestHp <= 50 &&
+             data.hostMana is int && data.hostMana >= 0 && data.hostMana <= 10 &&
+             data.guestMana is int && data.guestMana >= 0 && data.guestMana <= 10 &&
+             data.hostMaxMana is int && data.hostMaxMana >= 1 && data.hostMaxMana <= 10 &&
+             data.guestMaxMana is int && data.guestMaxMana >= 1 && data.guestMaxMana <= 10 &&
+             data.hostBoard is list && data.hostBoard.size() <= 3 &&
+             (data.hostBoard.size() == 0 || data.hostBoard[0] is map) &&
+             data.guestBoard is list && data.guestBoard.size() <= 3 &&
+             (data.guestBoard.size() == 0 || data.guestBoard[0] is map) &&
+             data.hostDeckIds is list && data.hostDeckIds.size() >= 1 && data.hostDeckIds.size() <= 6 &&
+             data.hostDeckIds[0] is string &&
+             data.guestDeckIds is list && data.guestDeckIds.size() <= 6 &&
+             (data.guestDeckIds.size() == 0 || data.guestDeckIds[0] is string) &&
+             data.lastActionLog is string && data.lastActionLog.size() <= 160 &&
+             data.lastEmote is string && data.lastEmote.size() <= 40 &&
+             data.lastEmoteSenderUid is string && data.lastEmoteSenderUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPublicPlayer(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 24 &&
+             data.avatarElement in ['FEU', 'GLACE', 'TERRE', 'OMBRE'] &&
+             data.avatarId is string && data.avatarId.size() >= 1 && data.avatarId.size() <= 24 &&
+             data.frameStyle is string && data.frameStyle.size() >= 1 && data.frameStyle.size() <= 32 &&
+             data.titleTag is string && data.titleTag.size() >= 1 && data.titleTag.size() <= 24 &&
+             data.playerLevel is int && data.playerLevel >= 1 && data.playerLevel <= 100 &&
+             data.wins is int && data.wins >= 0 && data.wins <= 100000 &&
+             data.guildName is string && data.guildName.size() <= 40 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdventurePresence(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 24 &&
+             data.cityId in ['solara', 'pyroforge', 'cryovale', 'sylvalis', 'thalassia', 'umbrahal', 'apexia'] &&
+             data.posX is number && data.posX >= 0.0 && data.posX <= 1.0 &&
+             data.posY is number && data.posY >= 0.0 && data.posY <= 1.0 &&
+             data.avatarId is string && data.avatarId.size() >= 1 && data.avatarId.size() <= 24 &&
+             data.frameStyle is string && data.frameStyle.size() >= 1 && data.frameStyle.size() <= 32 &&
+             data.avatarElement in ['FEU', 'GLACE', 'TERRE', 'OMBRE'] &&
+             data.playerLevel is int && data.playerLevel >= 1 && data.playerLevel <= 100 &&
+             data.emote is string && data.emote.size() <= 16 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGuide(data) {
+      return data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 24 &&
+             data.authorLevel is int && data.authorLevel >= 20 && data.authorLevel <= 100 &&
+             data.kind in ['GUILDE', 'GUIDE'] &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 48 &&
+             data.element in ['FEU', 'GLACE', 'TERRE', 'OMBRE'] &&
+             data.content is string && data.content.size() >= 4 && data.content.size() <= 500 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.memberUids[0] is string &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isWaveMerchantAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email == 'marwanafolabi@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isValidWaveOrder(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 24 &&
+             data.kind in ['CARD', 'SHARD_PACK'] &&
+             data.itemId is string && data.itemId.size() >= 1 && data.itemId.size() <= 64 &&
+             data.itemTitle is string && data.itemTitle.size() >= 1 && data.itemTitle.size() <= 60 &&
+             data.amountFcfa in [300, 500, 700] &&
+             data.shardAmount is int && data.shardAmount >= 0 && data.shardAmount <= 10000 &&
+             data.recipientWaveNumber == '0150604314' &&
+             data.senderWaveNumber is string && data.senderWaveNumber.size() >= 8 && data.senderWaveNumber.size() <= 20 &&
+             data.waveTransactionRef is string && data.waveTransactionRef.size() >= 4 && data.waveTransactionRef.size() <= 64 &&
+             data.waveTransactionRef.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.waveSessionId is string && data.waveSessionId.size() <= 128 &&
+             data.waveLaunchUrl is string && data.waveLaunchUrl.size() <= 512 &&
+             data.status in ['pending_verification', 'verified', 'rejected'] &&
+             data.fulfilled is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'playerName', 'avatarElement', 'xp', 'shards', 'passTier',
+                         'wins', 'matchesPlayed', 'winStreak', 'unlockedCardIds', 'deckCardIds',
+                         'cardLevels', 'claimedFreeTiers', 'claimedPremiumTiers', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'playerName', 'avatarElement', 'xp', 'shards', 'passTier',
+                         'wins', 'matchesPlayed', 'winStreak', 'unlockedCardIds', 'deckCardIds',
+                         'cardLevels', 'claimedFreeTiers', 'claimedPremiumTiers',
+                         'fcmToken', 'guildName', 'clearedCities', 'collectedChestCities',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'playerName', 'avatarElement', 'xp', 'shards', 'passTier',
+                         'wins', 'matchesPlayed', 'winStreak', 'unlockedCardIds', 'deckCardIds',
+                         'cardLevels', 'claimedFreeTiers', 'claimedPremiumTiers',
+                         'fcmToken', 'guildName', 'clearedCities', 'collectedChestCities', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /matches/{matchId} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(matchId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == userId &&
+                         incoming().keys().hasAll([
+                           'userId', 'opponentName', 'modeLabel', 'won',
+                           'xpEarned', 'shardsEarned', 'turns', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'opponentName', 'modeLabel', 'won',
+                           'xpEarned', 'shardsEarned', 'turns', 'createdAt'
+                         ]) &&
+                         isValidMatchRecord(incoming());
+
+        allow update, delete: if false;
+      }
+    }
+
+    match /players/{playerId} {
+      allow get, list: if isSignedIn();
+
+      allow create, update: if isSignedIn() &&
+                               isValidId(playerId) &&
+                               request.auth.uid == playerId &&
+                               incoming().userId == request.auth.uid &&
+                               incoming().keys().hasAll([
+                                 'userId', 'playerName', 'avatarElement', 'avatarId', 'frameStyle',
+                                 'titleTag', 'playerLevel', 'wins', 'guildName', 'updatedAt'
+                               ]) &&
+                               incoming().keys().hasOnly([
+                                 'userId', 'playerName', 'avatarElement', 'avatarId', 'frameStyle',
+                                 'titleTag', 'playerLevel', 'wins', 'guildName', 'updatedAt'
+                               ]) &&
+                               isValidPublicPlayer(incoming());
+
+      allow delete: if isSignedIn() && isValidId(playerId) && request.auth.uid == playerId;
+    }
+
+    match /adventure_presence/{playerId} {
+      allow get, list: if isSignedIn();
+
+      allow create, update: if isSignedIn() &&
+                               isValidId(playerId) &&
+                               request.auth.uid == playerId &&
+                               incoming().userId == request.auth.uid &&
+                               incoming().keys().hasAll([
+                                 'userId', 'playerName', 'cityId', 'posX', 'posY',
+                                 'avatarId', 'frameStyle', 'avatarElement', 'playerLevel',
+                                 'emote', 'updatedAt'
+                               ]) &&
+                               incoming().keys().hasOnly([
+                                 'userId', 'playerName', 'cityId', 'posX', 'posY',
+                                 'avatarId', 'frameStyle', 'avatarElement', 'playerLevel',
+                                 'emote', 'updatedAt'
+                               ]) &&
+                               isValidAdventurePresence(incoming());
+
+      allow delete: if isSignedIn() && isValidId(playerId) && request.auth.uid == playerId;
+    }
+
+    match /guides/{guideId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(guideId) &&
+                       incoming().authorUid == request.auth.uid &&
+                       incoming().authorLevel >= 20 &&
+                       get(/databases/$(database)/documents/players/$(request.auth.uid)).data.playerLevel >= 20 &&
+                       incoming().keys().hasAll([
+                         'authorUid', 'authorName', 'authorLevel', 'kind', 'title',
+                         'element', 'content', 'memberUids', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'authorUid', 'authorName', 'authorLevel', 'kind', 'title',
+                         'element', 'content', 'memberUids', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidGuide(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(guideId) &&
+                       isValidGuide(incoming()) &&
+                       incoming().authorUid == existing().authorUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Author edits title/content/element
+                         (existing().authorUid == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'element', 'content', 'memberUids', 'updatedAt'])) ||
+                         // Signed-in user joins or leaves a guild/guide
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+                          incoming().memberUids.size() <= existing().memberUids.size() + 1)
+                       );
+
+      allow delete: if isSignedIn() && isValidId(guideId) && existing().authorUid == request.auth.uid;
+    }
+
+    match /duels/{duelId} {
+      allow get: if isSignedIn() &&
+                    isValidId(duelId) &&
+                    (existing().status == 'waiting' || request.auth.uid in existing().participantUids);
+
+      allow list: if isSignedIn() &&
+                     (resource.data.status == 'waiting' || request.auth.uid in resource.data.participantUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(duelId) &&
+                       incoming().hostUid == request.auth.uid &&
+                       incoming().guestUid == '' &&
+                       incoming().guestName == '' &&
+                       incoming().winnerUid == '' &&
+                       incoming().status == 'waiting' &&
+                       incoming().turnUid == request.auth.uid &&
+                       incoming().participantUids.size() == 1 &&
+                       incoming().participantUids[0] == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'roomCode', 'hostUid', 'hostName', 'guestUid', 'guestName',
+                         'participantUids', 'status', 'winnerUid', 'turnUid', 'turnNumber',
+                         'hostHp', 'guestHp', 'hostMana', 'guestMana', 'hostMaxMana', 'guestMaxMana',
+                         'hostBoard', 'guestBoard', 'hostDeckIds', 'guestDeckIds',
+                         'lastActionLog', 'lastEmote', 'lastEmoteSenderUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'roomCode', 'hostUid', 'hostName', 'guestUid', 'guestName',
+                         'participantUids', 'status', 'winnerUid', 'turnUid', 'turnNumber',
+                         'hostHp', 'guestHp', 'hostMana', 'guestMana', 'hostMaxMana', 'guestMaxMana',
+                         'hostBoard', 'guestBoard', 'hostDeckIds', 'guestDeckIds',
+                         'lastActionLog', 'lastEmote', 'lastEmoteSenderUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidDuel(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(duelId) &&
+                       isValidDuel(incoming()) &&
+                       existing().status != 'finished' &&
+                       incoming().hostUid == existing().hostUid &&
+                       incoming().roomCode == existing().roomCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           existing().status == 'waiting' &&
+                           existing().guestUid == '' &&
+                           request.auth.uid != existing().hostUid &&
+                           incoming().guestUid == request.auth.uid &&
+                           incoming().status == 'active' &&
+                           incoming().participantUids.size() == 2 &&
+                           incoming().participantUids[0] == existing().hostUid &&
+                           incoming().participantUids[1] == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'guestUid', 'guestName', 'guestBoard', 'guestDeckIds',
+                             'guestHp', 'guestMana', 'guestMaxMana', 'participantUids',
+                             'status', 'turnUid', 'turnNumber', 'lastActionLog', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           existing().status == 'active' &&
+                           (request.auth.uid in existing().participantUids) &&
+                           incoming().guestUid == existing().guestUid &&
+                           incoming().participantUids == existing().participantUids &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'hostHp', 'guestHp', 'hostMana', 'guestMana', 'hostMaxMana', 'guestMaxMana',
+                             'hostBoard', 'guestBoard', 'turnUid', 'turnNumber', 'status', 'winnerUid',
+                             'lastActionLog', 'lastEmote', 'lastEmoteSenderUid', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           existing().status == 'waiting' &&
+                           existing().hostUid == request.auth.uid &&
+                           incoming().status == 'finished' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'lastActionLog', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(duelId) &&
+                       existing().hostUid == request.auth.uid &&
+                       existing().status == 'waiting';
+    }
+
+    match /wave_orders/{orderId} {
+      allow get, list: if isSignedIn() &&
+                         (resource.data.userId == request.auth.uid || isWaveMerchantAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'pending_verification' &&
+                       incoming().fulfilled == false &&
+                       incoming().waveSessionId == '' &&
+                       incoming().waveLaunchUrl == '' &&
+                       incoming().keys().hasAll([
+                         'userId', 'playerName', 'kind', 'itemId', 'itemTitle', 'amountFcfa',
+                         'shardAmount', 'recipientWaveNumber', 'senderWaveNumber', 'waveTransactionRef',
+                         'waveSessionId', 'waveLaunchUrl', 'status', 'fulfilled', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'playerName', 'kind', 'itemId', 'itemTitle', 'amountFcfa',
+                         'shardAmount', 'recipientWaveNumber', 'senderWaveNumber', 'waveTransactionRef',
+                         'waveSessionId', 'waveLaunchUrl', 'status', 'fulfilled', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidWaveOrder(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       isValidWaveOrder(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().kind == existing().kind &&
+                       incoming().itemId == existing().itemId &&
+                       incoming().amountFcfa == existing().amountFcfa &&
+                       incoming().shardAmount == existing().shardAmount &&
+                       incoming().recipientWaveNumber == existing().recipientWaveNumber &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Verified merchant admin (0150604314 owner) approves or rejects pending Wave order
+                         (
+                           isWaveMerchantAdmin() &&
+                           existing().status == 'pending_verification' &&
+                           incoming().status in ['verified', 'rejected'] &&
+                           incoming().fulfilled == existing().fulfilled &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         ) ||
+                         // Buyer updates sender number or TX ref while still pending verification
+                         (
+                           existing().userId == request.auth.uid &&
+                           existing().status == 'pending_verification' &&
+                           incoming().status == 'pending_verification' &&
+                           incoming().fulfilled == false &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'senderWaveNumber', 'waveTransactionRef', 'updatedAt'
+                           ])
+                         ) ||
+                         // Buyer marks order fulfilled strictly after merchant verification
+                         (
+                           existing().userId == request.auth.uid &&
+                           existing().status == 'verified' &&
+                           existing().fulfilled == false &&
+                           incoming().status == 'verified' &&
+                           incoming().fulfilled == true &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['fulfilled', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if false;
+    }
+  }
+}

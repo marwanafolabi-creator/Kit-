@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Apex Monstruos</string>
+    <string name="nav_arena">Arena</string>
+    <string name="nav_multiplayer">Multijugador</string>
+    <string name="nav_grimoire">Grimorio</string>
+    <string name="nav_pass">Game Pass</string>
+    <string name="season_title">Temporada 1 · El Despertar de las Quimeras</string>
+    <string name="battle_surrender">Rendirse</string>
+    <string name="battle_end_turn">Fin Turno</string>
+</resources>

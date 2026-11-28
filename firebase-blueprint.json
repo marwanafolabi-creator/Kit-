@@ -1,0 +1,213 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil du dompteur, collection de monstres, deck actif, progression et jeton FCM.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID Firebase Auth du joueur" },
+        "playerName": { "type": "string", "description": "Nom du dompteur affiché en duel" },
+        "avatarElement": { "type": "string", "enum": ["FEU", "GLACE", "TERRE", "OMBRE"] },
+        "xp": { "type": "integer" },
+        "shards": { "type": "integer" },
+        "passTier": { "type": "string", "enum": ["GRATUIT", "ELITE", "LEGENDE"] },
+        "wins": { "type": "integer" },
+        "matchesPlayed": { "type": "integer" },
+        "winStreak": { "type": "integer" },
+        "unlockedCardIds": { "type": "array" },
+        "deckCardIds": { "type": "array" },
+        "cardLevels": { "type": "object" },
+        "claimedFreeTiers": { "type": "array" },
+        "claimedPremiumTiers": { "type": "array" },
+        "fcmToken": { "type": "string" },
+        "guildName": { "type": "string" },
+        "clearedCities": { "type": "array" },
+        "collectedChestCities": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "playerName", "avatarElement", "xp", "shards", "passTier",
+        "wins", "matchesPlayed", "winStreak", "unlockedCardIds", "deckCardIds",
+        "cardLevels", "claimedFreeTiers", "claimedPremiumTiers", "createdAt", "updatedAt"
+      ]
+    },
+    "MatchRecord": {
+      "title": "MatchRecord",
+      "description": "Historique d'un duel terminé pour le joueur.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "opponentName": { "type": "string" },
+        "modeLabel": { "type": "string" },
+        "won": { "type": "boolean" },
+        "xpEarned": { "type": "integer" },
+        "shardsEarned": { "type": "integer" },
+        "turns": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "opponentName", "modeLabel", "won", "xpEarned", "shardsEarned", "turns", "createdAt"]
+    },
+    "DuelRoom": {
+      "title": "DuelRoom",
+      "description": "Salon de duel multijoueur en temps réel synchronisé via Firestore.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string" },
+        "hostUid": { "type": "string" },
+        "hostName": { "type": "string" },
+        "guestUid": { "type": "string" },
+        "guestName": { "type": "string" },
+        "participantUids": { "type": "array" },
+        "status": { "type": "string", "enum": ["waiting", "active", "finished"] },
+        "winnerUid": { "type": "string" },
+        "turnUid": { "type": "string" },
+        "turnNumber": { "type": "integer" },
+        "hostHp": { "type": "integer" },
+        "guestHp": { "type": "integer" },
+        "hostMana": { "type": "integer" },
+        "guestMana": { "type": "integer" },
+        "hostMaxMana": { "type": "integer" },
+        "guestMaxMana": { "type": "integer" },
+        "hostBoard": { "type": "array" },
+        "guestBoard": { "type": "array" },
+        "hostDeckIds": { "type": "array" },
+        "guestDeckIds": { "type": "array" },
+        "lastActionLog": { "type": "string" },
+        "lastEmote": { "type": "string" },
+        "lastEmoteSenderUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "roomCode", "hostUid", "hostName", "guestUid", "guestName", "participantUids",
+        "status", "winnerUid", "turnUid", "turnNumber", "hostHp", "guestHp",
+        "hostMana", "guestMana", "hostMaxMana", "guestMaxMana", "hostBoard", "guestBoard",
+        "hostDeckIds", "guestDeckIds", "lastActionLog", "lastEmote", "lastEmoteSenderUid",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "PublicPlayer": {
+      "title": "PublicPlayer",
+      "description": "Profil public consultable via la recherche de joueurs en ligne.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "playerName": { "type": "string" },
+        "avatarElement": { "type": "string", "enum": ["FEU", "GLACE", "TERRE", "OMBRE"] },
+        "avatarId": { "type": "string" },
+        "frameStyle": { "type": "string" },
+        "titleTag": { "type": "string" },
+        "playerLevel": { "type": "integer" },
+        "wins": { "type": "integer" },
+        "guildName": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "playerName", "avatarElement", "avatarId", "frameStyle",
+        "titleTag", "playerLevel", "wins", "guildName", "updatedAt"
+      ]
+    },
+    "GuildGuide": {
+      "title": "GuildGuide",
+      "description": "Guilde ou Guide stratégique créé par un dompteur Niveau 20+.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorLevel": { "type": "integer" },
+        "kind": { "type": "string", "enum": ["GUILDE", "GUIDE"] },
+        "title": { "type": "string" },
+        "element": { "type": "string", "enum": ["FEU", "GLACE", "TERRE", "OMBRE"] },
+        "content": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "authorUid", "authorName", "authorLevel", "kind", "title",
+        "element", "content", "memberUids", "createdAt", "updatedAt"
+      ]
+    },
+    "WaveOrder": {
+      "title": "WaveOrder",
+      "description": "Commande de paiement réel Wave Mobile Money vers le 0150604314.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "playerName": { "type": "string" },
+        "kind": { "type": "string", "enum": ["CARD", "SHARD_PACK"] },
+        "itemId": { "type": "string" },
+        "itemTitle": { "type": "string" },
+        "amountFcfa": { "type": "integer" },
+        "shardAmount": { "type": "integer" },
+        "recipientWaveNumber": { "type": "string" },
+        "senderWaveNumber": { "type": "string" },
+        "waveTransactionRef": { "type": "string" },
+        "waveSessionId": { "type": "string" },
+        "waveLaunchUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending_verification", "verified", "rejected"] },
+        "fulfilled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "playerName", "kind", "itemId", "itemTitle", "amountFcfa",
+        "shardAmount", "recipientWaveNumber", "senderWaveNumber", "waveTransactionRef",
+        "waveSessionId", "waveLaunchUrl", "status", "fulfilled", "createdAt", "updatedAt"
+      ]
+    },
+    "AdventurePresence": {
+      "title": "AdventurePresence",
+      "description": "Position en temps réel d'un joueur en ligne dans l'une des 7 villes d'aventure.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "playerName": { "type": "string" },
+        "cityId": { "type": "string", "enum": ["solara", "pyroforge", "cryovale", "sylvalis", "thalassia", "umbrahal", "apexia"] },
+        "posX": { "type": "number" },
+        "posY": { "type": "number" },
+        "avatarId": { "type": "string" },
+        "frameStyle": { "type": "string" },
+        "avatarElement": { "type": "string", "enum": ["FEU", "GLACE", "TERRE", "OMBRE"] },
+        "playerLevel": { "type": "integer" },
+        "emote": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "playerName", "cityId", "posX", "posY", "avatarId",
+        "frameStyle", "avatarElement", "playerLevel", "emote", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil privé du joueur, collection de monstres, deck actif, Game Pass et token FCM."
+    },
+    "/users/{userId}/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/MatchRecord" },
+      "description": "Historique immuable des duels terminés d'un joueur."
+    },
+    "/duels/{duelId}": {
+      "schema": { "$ref": "#/entities/DuelRoom" },
+      "description": "Salons de duels multijoueurs en temps réel."
+    },
+    "/players/{playerId}": {
+      "schema": { "$ref": "#/entities/PublicPlayer" },
+      "description": "Annuaire public pour la recherche de joueurs en ligne."
+    },
+    "/guides/{guideId}": {
+      "schema": { "$ref": "#/entities/GuildGuide" },
+      "description": "Guildes et guides stratégiques créés par les joueurs Niveau 20+."
+    },
+    "/wave_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/WaveOrder" },
+      "description": "Commandes de paiement Wave Mobile Money vers le numéro marchand 0150604314."
+    },
+    "/adventure_presence/{playerId}": {
+      "schema": { "$ref": "#/entities/AdventurePresence" },
+      "description": "Présence en direct des joueurs se promenant dans les 7 villes du mode Aventure."
+    }
+  }
+}

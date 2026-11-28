@@ -1,0 +1,6 @@
+{
+  "name": "Apex Monstres",
+  "description": "Jeu de cartes de monstres tactique avec combats multijoueurs en temps réel et Game Pass saisonniers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
