@@ -45,8 +45,8 @@ service cloud.firestore {
              (data.claimedPremiumTiers.size() == 0 || data.claimedPremiumTiers[0] is int) &&
              (!('fcmToken' in data) || (data.fcmToken is string && data.fcmToken.size() <= 512)) &&
              (!('guildName' in data) || (data.guildName is string && data.guildName.size() <= 40)) &&
-             (!('clearedCities' in data) || (data.clearedCities is list && data.clearedCities.size() <= 10)) &&
-             (!('collectedChestCities' in data) || (data.collectedChestCities is list && data.collectedChestCities.size() <= 10)) &&
+             (!('clearedCities' in data) || (data.clearedCities is list && data.clearedCities.size() <= 20)) &&
+             (!('collectedChestCities' in data) || (data.collectedChestCities is list && data.collectedChestCities.size() <= 20)) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -111,7 +111,11 @@ service cloud.firestore {
     function isValidAdventurePresence(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 24 &&
-             data.cityId in ['solara', 'pyroforge', 'cryovale', 'sylvalis', 'thalassia', 'umbrahal', 'apexia'] &&
+             data.cityId in [
+               'solara', 'pyroforge', 'cryovale', 'sylvalis', 'thalassia',
+               'umbrahal', 'apexia', 'zephyria', 'foudremont', 'verdancia',
+               'obsidiana', 'corallia', 'aurelia', 'chronopolis', 'elysia'
+             ] &&
              data.posX is number && data.posX >= 0.0 && data.posX <= 1.0 &&
              data.posY is number && data.posY >= 0.0 && data.posY <= 1.0 &&
              data.avatarId is string && data.avatarId.size() >= 1 && data.avatarId.size() <= 24 &&

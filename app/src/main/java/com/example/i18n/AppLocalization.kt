@@ -303,7 +303,17 @@ data class AppStrings(
     val battleAttackManaCost: (Int) -> String,
     val battleInspectCard: String,
     val battleAttackInsufficientMana: (Int) -> String,
-    val cardThreeAttacksTitle: String
+    val cardThreeAttacksTitle: String,
+    // 2D Character Creation
+    val characterCreatorTitle: String,
+    val characterBtnLabel: String,
+    val characterRandomizeBtn: String,
+    val characterSkinLabel: String,
+    val characterHairLabel: String,
+    val characterOutfitLabel: String,
+    val characterWeaponLabel: String,
+    val characterCapeLabel: String,
+    val characterClassLabel: String
 )
 
 private val frenchStrings = AppStrings(
@@ -612,10 +622,10 @@ private val frenchStrings = AppStrings(
     multiQuickMatchBtn = "Matchmaking Rapide (En Ligne)",
     multiPlayerOnlineRoomTag = "Salon prêt · Rejoindre",
     grimoireSearchHint = "Rechercher une carte, capacité...",
-    navAdventure = "7 Villes",
-    adventureTitle = "AVENTURE EN LIGNE · 7 VILLES",
+    navAdventure = "15 Villes",
+    adventureTitle = "AVENTURE EN LIGNE · 15 VILLES",
     adventureWalkHint = "Touchez la ville ou utilisez le joystick pour marcher et croiser des cartes sauvages.",
-    adventureWorldMapBtn = "7 Villes",
+    adventureWorldMapBtn = "15 Villes",
     adventureOnlineHere = { "$it en ligne ici" },
     adventureWildTag = "SAUVAGE",
     adventureWildEncounterTitle = "Carte Sauvage Croisée !",
@@ -634,7 +644,16 @@ private val frenchStrings = AppStrings(
     battleAttackManaCost = { if (it == 0) "Gratuit" else "$it Mana" },
     battleInspectCard = "Détails de la carte",
     battleAttackInsufficientMana = { "Cette attaque nécessite $it Mana." },
-    cardThreeAttacksTitle = "3 Attaques du Monstre"
+    cardThreeAttacksTitle = "3 Attaques du Monstre",
+    characterCreatorTitle = "CRÉATION DE PERSONNAGE 3D",
+    characterBtnLabel = "Personnage",
+    characterRandomizeBtn = "Aléatoire",
+    characterSkinLabel = "Teint",
+    characterHairLabel = "Coiffure & Couleur",
+    characterOutfitLabel = "Tenue & Armure",
+    characterWeaponLabel = "Arme",
+    characterCapeLabel = "Cape Héroïque",
+    characterClassLabel = "Classe Élémentaire"
 )
 
 private val englishStrings = AppStrings(
@@ -943,10 +962,10 @@ private val englishStrings = AppStrings(
     multiQuickMatchBtn = "Quick Match (Online)",
     multiPlayerOnlineRoomTag = "Room Ready · Join",
     grimoireSearchHint = "Search card, ability...",
-    navAdventure = "7 Cities",
-    adventureTitle = "ONLINE ADVENTURE · 7 CITIES",
+    navAdventure = "15 Cities",
+    adventureTitle = "ONLINE ADVENTURE · 15 CITIES",
     adventureWalkHint = "Tap the map or use the joystick to walk around and encounter wild cards.",
-    adventureWorldMapBtn = "7 Cities",
+    adventureWorldMapBtn = "15 Cities",
     adventureOnlineHere = { "$it online here" },
     adventureWildTag = "WILD",
     adventureWildEncounterTitle = "Wild Card Encounter!",
@@ -965,7 +984,16 @@ private val englishStrings = AppStrings(
     battleAttackManaCost = { if (it == 0) "Free" else "$it Mana" },
     battleInspectCard = "Card Details",
     battleAttackInsufficientMana = { "This attack requires $it Mana." },
-    cardThreeAttacksTitle = "3 Monster Attacks"
+    cardThreeAttacksTitle = "3 Monster Attacks",
+    characterCreatorTitle = "3D CHARACTER CREATOR",
+    characterBtnLabel = "Character",
+    characterRandomizeBtn = "Randomize",
+    characterSkinLabel = "Skin Tone",
+    characterHairLabel = "Hair & Color",
+    characterOutfitLabel = "Armor & Outfit",
+    characterWeaponLabel = "Weapon",
+    characterCapeLabel = "Hero Cape",
+    characterClassLabel = "Element Class"
 )
 
 private val spanishStrings = AppStrings(
@@ -1274,10 +1302,10 @@ private val spanishStrings = AppStrings(
     multiQuickMatchBtn = "Partida Rápida (Online)",
     multiPlayerOnlineRoomTag = "Sala lista · Unirse",
     grimoireSearchHint = "Buscar carta, habilidad...",
-    navAdventure = "7 Ciudades",
-    adventureTitle = "AVENTURA ONLINE · 7 CIUDADES",
+    navAdventure = "15 Ciudades",
+    adventureTitle = "AVENTURA ONLINE · 15 CIUDADES",
     adventureWalkHint = "Toca el mapa o usa el joystick para caminar y encontrar cartas salvajes.",
-    adventureWorldMapBtn = "7 Ciudades",
+    adventureWorldMapBtn = "15 Ciudades",
     adventureOnlineHere = { "$it en línea aquí" },
     adventureWildTag = "SALVAJE",
     adventureWildEncounterTitle = "¡Carta Salvaje Encontrada!",
@@ -1296,7 +1324,16 @@ private val spanishStrings = AppStrings(
     battleAttackManaCost = { if (it == 0) "Gratis" else "$it Maná" },
     battleInspectCard = "Detalles de carta",
     battleAttackInsufficientMana = { "Este ataque requiere $it de Maná." },
-    cardThreeAttacksTitle = "3 Ataques del Monstruo"
+    cardThreeAttacksTitle = "3 Ataques del Monstruo",
+    characterCreatorTitle = "CREACIÓN DE PERSONAJE 3D",
+    characterBtnLabel = "Personaje",
+    characterRandomizeBtn = "Aleatorio",
+    characterSkinLabel = "Tono de Piel",
+    characterHairLabel = "Peinado y Color",
+    characterOutfitLabel = "Armadura y Traje",
+    characterWeaponLabel = "Arma",
+    characterCapeLabel = "Capa Heroica",
+    characterClassLabel = "Clase Elemental"
 )
 
 private val germanStrings = AppStrings(
@@ -1605,10 +1642,10 @@ private val germanStrings = AppStrings(
     multiQuickMatchBtn = "Schnellsuche (Online)",
     multiPlayerOnlineRoomTag = "Raum bereit · Beitreten",
     grimoireSearchHint = "Karte oder Fähigkeit suchen...",
-    navAdventure = "7 Städte",
-    adventureTitle = "ONLINE-ABENTEUER · 7 STÄDTE",
+    navAdventure = "15 Städte",
+    adventureTitle = "ONLINE-ABENTEUER · 15 STÄDTE",
     adventureWalkHint = "Tippe auf die Karte oder nutze den Joystick, um wilde Karten zu treffen.",
-    adventureWorldMapBtn = "7 Städte",
+    adventureWorldMapBtn = "15 Städte",
     adventureOnlineHere = { "$it hier online" },
     adventureWildTag = "WILD",
     adventureWildEncounterTitle = "Wilde Karte entdeckt!",
@@ -1627,7 +1664,16 @@ private val germanStrings = AppStrings(
     battleAttackManaCost = { if (it == 0) "Frei" else "$it Mana" },
     battleInspectCard = "Kartendetails",
     battleAttackInsufficientMana = { "Dieser Angriff benötigt $it Mana." },
-    cardThreeAttacksTitle = "3 Monster-Angriffe"
+    cardThreeAttacksTitle = "3 Monster-Angriffe",
+    characterCreatorTitle = "3D-CHARAKTERERSTELLUNG",
+    characterBtnLabel = "Charakter",
+    characterRandomizeBtn = "Zufällig",
+    characterSkinLabel = "Hautton",
+    characterHairLabel = "Frisur & Farbe",
+    characterOutfitLabel = "Rüstung",
+    characterWeaponLabel = "Waffe",
+    characterCapeLabel = "Helden-Umhang",
+    characterClassLabel = "Element-Klasse"
 )
 
 private val portugueseStrings = AppStrings(
@@ -1936,10 +1982,10 @@ private val portugueseStrings = AppStrings(
     multiQuickMatchBtn = "Partida Rápida (Online)",
     multiPlayerOnlineRoomTag = "Sala pronta · Entrar",
     grimoireSearchHint = "Buscar carta, habilidade...",
-    navAdventure = "7 Cidades",
-    adventureTitle = "AVENTURA ONLINE · 7 CIDADES",
+    navAdventure = "15 Cidades",
+    adventureTitle = "AVENTURA ONLINE · 15 CIDADES",
     adventureWalkHint = "Toque no mapa ou use o joystick para caminhar e encontrar cartas selvagens.",
-    adventureWorldMapBtn = "7 Cidades",
+    adventureWorldMapBtn = "15 Cidades",
     adventureOnlineHere = { "$it online aqui" },
     adventureWildTag = "SELVAGEM",
     adventureWildEncounterTitle = "Carta Selvagem Encontrada!",
@@ -1958,7 +2004,16 @@ private val portugueseStrings = AppStrings(
     battleAttackManaCost = { if (it == 0) "Grátis" else "$it Mana" },
     battleInspectCard = "Detalhes da carta",
     battleAttackInsufficientMana = { "Este ataque requer $it Mana." },
-    cardThreeAttacksTitle = "3 Ataques do Monstro"
+    cardThreeAttacksTitle = "3 Ataques do Monstro",
+    characterCreatorTitle = "CRIAÇÃO DE PERSONAGEM 3D",
+    characterBtnLabel = "Personagem",
+    characterRandomizeBtn = "Aleatório",
+    characterSkinLabel = "Tom de Pele",
+    characterHairLabel = "Cabelo & Cor",
+    characterOutfitLabel = "Armadura",
+    characterWeaponLabel = "Arma",
+    characterCapeLabel = "Capa Heroica",
+    characterClassLabel = "Classe Elemental"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

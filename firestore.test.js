@@ -428,7 +428,7 @@ test("Wave Mobile Money orders: enforce 300/500/700 FCFA, recipient 0150604314, 
   );
 });
 
-test("Adventure Presence & 7-City progress: enforce ownership, valid cityId, coordinate bounds, and user progress updates", async () => {
+test("Adventure Presence & 15-City progress: enforce ownership, valid cityId, coordinate bounds, and user progress updates", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const now = new Date(Date.now() - 2000);
@@ -447,6 +447,14 @@ test("Adventure Presence & 7-City progress: enforce ownership, valid cityId, coo
       playerLevel: 5,
       emote: "👋",
       updatedAt: now,
+    })
+  );
+
+  // Alice travels to 15th city Elysia
+  await assertSucceeds(
+    aliceDb.collection("adventure_presence").doc(ALICE_UID).update({
+      cityId: "elysia",
+      updatedAt: new Date(Date.now() - 1200),
     })
   );
 
@@ -497,8 +505,8 @@ test("Adventure Presence & 7-City progress: enforce ownership, valid cityId, coo
   await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).set(validUserProfilePayload(ALICE_UID, now)));
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).update({
-      clearedCities: ["solara"],
-      collectedChestCities: ["solara"],
+      clearedCities: ["solara", "pyroforge", "elysia"],
+      collectedChestCities: ["solara", "elysia"],
       shards: 380,
       updatedAt: new Date(Date.now() - 500),
     })

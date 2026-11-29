@@ -101,31 +101,55 @@ object BattleEngine {
         val playerDraw = shuffledPlayerDeck.drop(4)
 
         val isWild = wildCard != null
-        val aiCards = if (isWild) {
+        val order = city.cityId.orderIndex
+        val wildBoard: List<BoardMonster?>
+        val aiHand: List<MonsterCard>
+        val aiDraw: List<MonsterCard>
+        val oppHp: Int
+        val oppMaxMana: Int
+
+        if (isWild) {
             val wild = wildCard!!
-            val companions = SeedCatalog.allBaseCards
-                .filter { !it.isPaidTier && it.id != wild.id && it.element == city.element }
-                .shuffled(Random(System.nanoTime()))
-                .take(4)
-            val basePool = (listOf(wild, wild) + companions).take(6)
-            (basePool + basePool).shuffled()
+            val wildAtk = wild.effectiveAttack + (order - 1) / 3
+            val wildDef = wild.effectiveDefense + 3 + (order - 1)
+            val soloWild = BoardMonster(
+                instanceId = "wild_solo_${wild.id}",
+                cardId = wild.id,
+                name = wild.name,
+                element = wild.element,
+                attack = wildAtk,
+                defense = wildDef,
+                maxDefense = wildDef,
+                ability = wild.ability,
+                canAttack = true,
+                artKey = wild.artKey
+            )
+            wildBoard = listOf(null, soloWild, null)
+            aiHand = emptyList()
+            aiDraw = emptyList()
+            oppHp = wildDef + 6 + order
+            oppMaxMana = (3 + order / 4).coerceAtMost(6)
         } else {
             val bossDeck = city.bossDeckCardIds.mapNotNull { SeedCatalog.cardById(it) }
                 .ifEmpty { SeedCatalog.aiAvailablePool.take(6) }
-            val scaledLevel = (city.cityId.orderIndex * 3).coerceAtMost(25)
+            val scaledLevel = (order * 3).coerceAtMost(25)
             val leveledBossDeck = bossDeck.map { it.copy(level = scaledLevel) }
-            (leveledBossDeck + leveledBossDeck).shuffled()
+            val shuffled = (leveledBossDeck + leveledBossDeck).shuffled()
+            wildBoard = listOf(null, null, null)
+            aiHand = shuffled.take(4)
+            aiDraw = shuffled.drop(4)
+            oppHp = 22 + (order * 3)
+            oppMaxMana = 3
         }
 
         val oppName = if (isWild) "${wildCard!!.name} (Sauvage)" else city.bossName
-        val oppAvatarId = if (isWild) when (city.element) {
+        val oppAvatarId = if (isWild) when (wildCard!!.element) {
             ElementType.FEU -> "pyro"
             ElementType.GLACE -> "cryo"
             ElementType.TERRE -> "terra"
             ElementType.OMBRE -> "shadow"
         } else city.bossAvatarId
         val oppFrame = if (isWild) com.example.model.AvatarFrameStyle.VOID_SIGIL else city.bossFrame
-        val oppHp = if (isWild) 18 + (city.cityId.orderIndex * 2) else 22 + (city.cityId.orderIndex * 3)
 
         return BattleState(
             mode = BattleMode.AI_TACTICAL,
@@ -156,14 +180,17 @@ object BattleEngine {
                 name = oppName,
                 hp = oppHp,
                 maxHp = oppHp,
-                mana = 3,
-                maxMana = 3,
-                board = listOf(null, null, null),
-                hand = aiCards.take(4),
-                drawPile = aiCards.drop(4),
+                mana = oppMaxMana,
+                maxMana = oppMaxMana,
+                board = wildBoard,
+                hand = aiHand,
+                drawPile = aiDraw,
                 graveyard = emptyList()
             ),
-            combatLog = listOf("${city.name} · $playerName vs $oppName"),
+            combatLog = listOf(
+                if (isWild) "${city.name} · Combat 1v1 contre ${wildCard!!.name} (+${city.wildRewardXp} XP)"
+                else "${city.name} · $playerName vs $oppName"
+            ),
             adventureCityId = city.cityId.id,
             adventureEncounterKind = if (isWild) "WILD" else "BOSS",
             adventureTargetCardId = wildCard?.id ?: ""
@@ -473,8 +500,9 @@ object BattleEngine {
         val updatedActor = actor.copy(mana = actor.mana - card.manaCost, board = newBoard, hand = newHand)
         val updatedDefender = defender.copy(hp = newDefenderHp, board = defenderBoard, graveyard = defenderGraveyard)
 
+        val soloWildCleared = state.adventureEncounterKind == "WILD" && isPlayerActor && updatedDefender.board.all { it == null }
         val winner = when {
-            isPlayerActor && updatedDefender.hp <= 0 -> BattleWinner.PLAYER
+            isPlayerActor && (updatedDefender.hp <= 0 || soloWildCleared) -> BattleWinner.PLAYER
             !isPlayerActor && updatedDefender.hp <= 0 -> BattleWinner.OPPONENT
             else -> BattleWinner.NONE
         }
@@ -593,8 +621,9 @@ object BattleEngine {
             }
         }
 
+        val soloWildCleared = state.adventureEncounterKind == "WILD" && updatedOpponent.board.all { it == null }
         val winner = when {
-            updatedOpponent.hp <= 0 -> BattleWinner.PLAYER
+            updatedOpponent.hp <= 0 || soloWildCleared -> BattleWinner.PLAYER
             updatedPlayer.hp <= 0 -> BattleWinner.OPPONENT
             else -> BattleWinner.NONE
         }
@@ -629,6 +658,42 @@ object BattleEngine {
             damageEvents = events,
             attackVfxList = vfxList,
             winner = winner
+        )
+        return nextState to logMsg
+    }
+
+    fun usePotionInBattle(
+        state: BattleState,
+        tier: com.example.model.PotionTier
+    ): Pair<BattleState, String>? {
+        if (!state.isPlayerTurn || state.winner != BattleWinner.NONE) return null
+        val actor = state.player
+        if (actor.hp >= actor.maxHp) return null
+        val healedHp = min(actor.maxHp, actor.hp + tier.battleHealHp)
+        val gained = healedHp - actor.hp
+        val logMsg = "${actor.name} utilise ${tier.labelFr} (+$gained PV)"
+        val nextState = state.copy(
+            player = actor.copy(hp = healedHp),
+            combatLog = (listOf(logMsg) + state.combatLog).take(6),
+            damageEvents = listOf(
+                DamageEvent(
+                    id = System.nanoTime(),
+                    label = "+$gained PV",
+                    isHeal = true,
+                    targetIsPlayerHero = true
+                )
+            ),
+            attackVfxList = listOf(
+                AttackVfxEvent(
+                    id = System.nanoTime(),
+                    element = ElementType.TERRE,
+                    effectKind = AttackEffectKind.LIFE_DRAIN,
+                    attackerIsPlayer = true,
+                    attackerSlot = -1,
+                    defenderSlot = null,
+                    damageLabel = "+$gained PV"
+                )
+            )
         )
         return nextState to logMsg
     }
@@ -825,8 +890,11 @@ object BattleEngine {
         val updatedActor = actor.copy(hp = actorHp, mana = actorMana, board = actorBoard, graveyard = actorGraveyard)
         val updatedDefender = defender.copy(hp = defenderHp, board = defenderBoard, graveyard = defenderGraveyard)
 
+        val soloWildDefeatedByPlayer = isPlayerActor && state.adventureEncounterKind == "WILD" && updatedDefender.board.all { it == null }
+        val soloWildDiedOnCounter = !isPlayerActor && state.adventureEncounterKind == "WILD" && updatedActor.board.all { it == null }
         val winner = when {
-            isPlayerActor && updatedDefender.hp <= 0 -> BattleWinner.PLAYER
+            isPlayerActor && (updatedDefender.hp <= 0 || soloWildDefeatedByPlayer) -> BattleWinner.PLAYER
+            soloWildDiedOnCounter -> BattleWinner.PLAYER
             !isPlayerActor && updatedDefender.hp <= 0 -> BattleWinner.OPPONENT
             else -> BattleWinner.NONE
         }
@@ -891,19 +959,23 @@ object BattleEngine {
             val refreshed = state.opponent.board.map { monster ->
                 monster?.copy(canAttack = !monster.frozen)
             }
-            val (drawn, fatigued) = drawOneCard(
+            if (state.adventureEncounterKind == "WILD") {
                 state.opponent.copy(mana = newMax, maxMana = newMax, board = refreshed)
-            )
-            if (fatigued) {
-                events += DamageEvent(
-                    id = System.nanoTime() + 1,
-                    label = "-2 PV (Fatigue)",
-                    isHeal = false,
-                    targetIsOpponentHero = true
-                )
-                drawn.copy(hp = max(0, drawn.hp - 2))
             } else {
-                drawn
+                val (drawn, fatigued) = drawOneCard(
+                    state.opponent.copy(mana = newMax, maxMana = newMax, board = refreshed)
+                )
+                if (fatigued) {
+                    events += DamageEvent(
+                        id = System.nanoTime() + 1,
+                        label = "-2 PV (Fatigue)",
+                        isHeal = false,
+                        targetIsOpponentHero = true
+                    )
+                    drawn.copy(hp = max(0, drawn.hp - 2))
+                } else {
+                    drawn
+                }
             }
         } else {
             // Opponent's turn just ended -> any frozen opponent monsters thaw for their next turn
@@ -969,24 +1041,26 @@ object BattleEngine {
 
     fun runAiTurnStep(state: BattleState): BattleState {
         var working = state
-        // 1. Summon affordable monsters intelligently (prioritize Guard when low HP, or highest value)
-        for (attempt in 0 until 2) {
-            val emptySlot = working.opponent.board.indexOfFirst { it == null }
-            if (emptySlot == -1) break
-            val affordableIndex = working.opponent.hand
-                .mapIndexed { idx, card -> idx to card }
-                .filter { it.second.manaCost <= working.opponent.mana }
-                .maxByOrNull { (_, card) ->
-                    var score = card.effectiveAttack * 2 + card.effectiveDefense
-                    if (working.opponent.hp <= 12 && card.ability == MonsterAbility.BOUCLIER) score += 5
-                    if (card.ability == MonsterAbility.BRULURE) score += 3
-                    score
-                }
-                ?.first ?: break
-            val summoned = summonMonster(working, isPlayerActor = false, handIndex = affordableIndex, targetSlot = emptySlot)
-                ?: break
-            working = summoned.first
-            if (working.winner != BattleWinner.NONE) return working
+        // 1. Summon affordable monsters intelligently (skipped in solo 1v1 Wild encounters)
+        if (working.adventureEncounterKind != "WILD") {
+            for (attempt in 0 until 2) {
+                val emptySlot = working.opponent.board.indexOfFirst { it == null }
+                if (emptySlot == -1) break
+                val affordableIndex = working.opponent.hand
+                    .mapIndexed { idx, card -> idx to card }
+                    .filter { it.second.manaCost <= working.opponent.mana }
+                    .maxByOrNull { (_, card) ->
+                        var score = card.effectiveAttack * 2 + card.effectiveDefense
+                        if (working.opponent.hp <= 12 && card.ability == MonsterAbility.BOUCLIER) score += 5
+                        if (card.ability == MonsterAbility.BRULURE) score += 3
+                        score
+                    }
+                    ?.first ?: break
+                val summoned = summonMonster(working, isPlayerActor = false, handIndex = affordableIndex, targetSlot = emptySlot)
+                    ?: break
+                working = summoned.first
+                if (working.winner != BattleWinner.NONE) return working
+            }
         }
 
         // 2. Attack with ready, unfrozen monsters using smart tactical priority

@@ -63,9 +63,11 @@ import androidx.compose.ui.window.Dialog
 import com.example.R
 import com.example.data.PlayerCosmetics
 import com.example.i18n.LocalAppStrings
+import com.example.model.AdventureCitySpec
 import com.example.model.ArenaTheme
 import com.example.model.AvatarFrameStyle
 import com.example.model.AvatarPreset
+import com.example.model.CityId
 import com.example.ui.theme.ArcaneCyan
 import com.example.ui.theme.ArcaneViolet
 import com.example.ui.theme.CrimsonPyro
@@ -260,9 +262,15 @@ fun PlayerAvatarPortrait(
 @Composable
 fun RealisticArenaBackdrop(
     theme: ArenaTheme,
+    citySpec: AdventureCitySpec? = null,
     modifier: Modifier = Modifier
 ) {
-    val accent = arenaAccentColor(theme)
+    val baseAccent = citySpec?.let { Color(it.accentHex) } ?: arenaAccentColor(theme)
+    val cityDark = citySpec?.let { Color(it.groundDarkHex) } ?: ObsidianAbyss
+    val cityMid = citySpec?.let { Color(it.groundMidHex) } ?: ObsidianElevated
+    val cityRoad = citySpec?.let { Color(it.roadHex) } ?: Color(0xFF1A2030)
+    val cityRoof = citySpec?.let { Color(it.roofHex) } ?: Color(0xFF2B354D)
+
     val transition = rememberInfiniteTransition(label = "arenaParticles")
     val drift by transition.animateFloat(
         initialValue = 0f,
@@ -274,12 +282,12 @@ fun RealisticArenaBackdrop(
         label = "drift"
     )
 
-    Box(modifier = modifier.background(ObsidianAbyss)) {
+    Box(modifier = modifier.background(cityDark)) {
         Image(
             painter = painterResource(id = arenaDrawableRes(theme)),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            alpha = 0.44f,
+            alpha = if (citySpec != null) 0.28f else 0.42f,
             modifier = Modifier.fillMaxSize()
         )
         Box(
@@ -288,10 +296,10 @@ fun RealisticArenaBackdrop(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            ObsidianAbyss.copy(alpha = 0.78f),
-                            ObsidianAbyss.copy(alpha = 0.46f),
-                            ObsidianAbyss.copy(alpha = 0.56f),
-                            ObsidianAbyss.copy(alpha = 0.88f)
+                            cityDark.copy(alpha = 0.88f),
+                            cityMid.copy(alpha = 0.46f),
+                            cityDark.copy(alpha = 0.62f),
+                            cityDark.copy(alpha = 0.92f)
                         )
                     )
                 )
@@ -299,50 +307,228 @@ fun RealisticArenaBackdrop(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val cx = w / 2f
-            val cy = h / 2f
+            val cx = w * 0.5f
+            val horizonY = h * 0.22f
+            val vp = Offset(cx, horizonY - h * 0.14f)
+            val accent = baseAccent
 
-            // Glowing tactical arena dueling circle & center horizon line
-            drawLine(
-                brush = Brush.horizontalGradient(
-                    listOf(Color.Transparent, accent.copy(alpha = 0.45f), Color.Transparent)
-                ),
-                start = Offset(0f, cy),
-                end = Offset(w, cy),
-                strokeWidth = 2.5f
-            )
+            // 1. 3D Arena Horizon Glow & City Celestial Sun/Moon
             drawCircle(
-                color = accent.copy(alpha = 0.22f),
-                radius = w * 0.28f,
-                center = Offset(cx, cy),
+                brush = Brush.radialGradient(
+                    colors = listOf(accent.copy(alpha = 0.34f), cityMid.copy(alpha = 0.16f), Color.Transparent),
+                    center = Offset(cx, horizonY),
+                    radius = w * 0.60f
+                ),
+                radius = w * 0.60f,
+                center = Offset(cx, horizonY)
+            )
+            if (citySpec != null) {
+                val orbPulse = 0.88f + 0.12f * sin((drift * 2f * PI).toDouble()).toFloat()
+                drawCircle(
+                    color = accent.copy(alpha = 0.28f),
+                    radius = w * 0.09f * orbPulse,
+                    center = Offset(cx, horizonY * 0.62f)
+                )
+            }
+
+            // 2. 3D Perspective Arena Floor Slab (trapezoid converging toward horizon)
+            val topHalfW = w * 0.29f
+            val botHalfW = w * 0.52f
+            val floorTopY = horizonY + h * 0.04f
+            val floorBotY = h * 0.95f
+            val arenaFloorPath = Path().apply {
+                moveTo(cx - topHalfW, floorTopY)
+                lineTo(cx + topHalfW, floorTopY)
+                lineTo(cx + botHalfW, floorBotY)
+                lineTo(cx - botHalfW, floorBotY)
+                close()
+            }
+            drawPath(
+                path = arenaFloorPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        cityDark.copy(alpha = 0.72f),
+                        cityRoad.copy(alpha = 0.48f),
+                        accent.copy(alpha = 0.14f),
+                        cityDark.copy(alpha = 0.78f)
+                    ),
+                    startY = floorTopY,
+                    endY = floorBotY
+                )
+            )
+            drawPath(
+                path = arenaFloorPath,
+                color = accent.copy(alpha = 0.42f),
+                style = Stroke(width = 2.4f)
+            )
+
+            // Perspective radial floor lines converging to vanishing point
+            for (col in -3..3) {
+                val frac = col / 3f
+                val topX = cx + topHalfW * frac
+                val botX = cx + botHalfW * frac
+                drawLine(
+                    color = accent.copy(alpha = if (col == 0) 0.30f else 0.16f),
+                    start = Offset(topX, floorTopY),
+                    end = Offset(botX, floorBotY),
+                    strokeWidth = if (col == 0) 2.5f else 1.4f
+                )
+            }
+            // Perspective foreshortened horizontal rows (quadratically spaced for true 3D depth)
+            for (row in 1..6) {
+                val t = (row / 6f)
+                val depthT = t * t * 0.65f + t * 0.35f
+                val ry = floorTopY + (floorBotY - floorTopY) * depthT
+                val halfRowW = topHalfW + (botHalfW - topHalfW) * depthT
+                drawLine(
+                    color = accent.copy(alpha = if (row == 3) 0.38f else 0.15f),
+                    start = Offset(cx - halfRowW, ry),
+                    end = Offset(cx + halfRowW, ry),
+                    strokeWidth = if (row == 3) 2.5f else 1.3f
+                )
+            }
+
+            // 3. 3D Stadium Pillars on Left & Right Perimeter (styled per city biome!)
+            val cid = citySpec?.cityId
+            listOf(0.18f, 0.45f, 0.76f).forEach { depthT ->
+                val yBase = floorTopY + (floorBotY - floorTopY) * depthT
+                val halfSpan = topHalfW + (botHalfW - topHalfW) * depthT
+                val pWidth = w * (0.022f + depthT * 0.018f)
+                val pHeight = h * (0.08f + depthT * 0.07f)
+
+                listOf(-1f, 1f).forEach { side ->
+                    val px = cx + side * (halfSpan * 0.94f)
+                    val topY = yBase - pHeight
+                    // Front pillar face tinted with city palette
+                    drawRect(
+                        color = cityMid.copy(alpha = 0.90f),
+                        topLeft = Offset(px - pWidth * 0.5f, topY),
+                        size = androidx.compose.ui.geometry.Size(pWidth, pHeight)
+                    )
+                    // 3D beveled side face facing arena center
+                    val innerEdge = if (side < 0) px + pWidth * 0.5f else px - pWidth * 0.5f
+                    val innerDepth = if (side < 0) pWidth * 0.35f else -pWidth * 0.35f
+                    val sidePath = Path().apply {
+                        moveTo(innerEdge, topY)
+                        lineTo(innerEdge + innerDepth, topY + 6f)
+                        lineTo(innerEdge + innerDepth, yBase + 4f)
+                        lineTo(innerEdge, yBase)
+                        close()
+                    }
+                    drawPath(sidePath, color = cityRoof.copy(alpha = 0.88f))
+
+                    val pulse = 0.65f + 0.35f * sin((drift * 2f * PI + depthT * 4f).toDouble()).toFloat()
+                    when (cid) {
+                        CityId.SYLVALIS, CityId.VERDANCIA -> {
+                            // Forest canopy & emerald lantern on pillar
+                            drawCircle(
+                                color = Color(0xFF1F7A3E).copy(alpha = 0.92f),
+                                radius = pWidth * 0.95f,
+                                center = Offset(px, topY - pWidth * 0.15f)
+                            )
+                            drawCircle(
+                                color = accent.copy(alpha = 0.85f * pulse),
+                                radius = pWidth * 0.45f,
+                                center = Offset(px, topY - pWidth * 0.35f)
+                            )
+                        }
+                        CityId.CRYOVALE, CityId.CORALLIA, CityId.ZEPHYRIA -> {
+                            // Sharp crystal / ice spire topper
+                            val spire = Path().apply {
+                                moveTo(px, topY - pWidth * 1.15f)
+                                lineTo(px + pWidth * 0.55f, topY)
+                                lineTo(px - pWidth * 0.55f, topY)
+                                close()
+                            }
+                            drawPath(spire, color = accent.copy(alpha = 0.88f * pulse))
+                            drawPath(spire, color = Color.White.copy(alpha = 0.75f), style = Stroke(width = 1.4f))
+                        }
+                        CityId.PYROFORGE, CityId.FOUDREMONT, CityId.OBSIDIANA -> {
+                            // Blazing magma / lightning brazier flame
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color.White, Color(0xFFFFD166), accent, Color.Transparent),
+                                    center = Offset(px, topY - pWidth * 0.25f),
+                                    radius = pWidth * 1.55f * pulse
+                                ),
+                                radius = pWidth * 1.55f * pulse,
+                                center = Offset(px, topY - pWidth * 0.25f)
+                            )
+                        }
+                        CityId.AURELIA, CityId.ELYSIA, CityId.SOLARA -> {
+                            // Golden solar pyramid / obelisk cap
+                            val cap = Path().apply {
+                                moveTo(px, topY - pWidth * 0.95f)
+                                lineTo(px + pWidth * 0.62f, topY)
+                                lineTo(px - pWidth * 0.62f, topY)
+                                close()
+                            }
+                            drawPath(cap, color = accent.copy(alpha = 0.92f))
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.78f * pulse),
+                                radius = pWidth * 0.26f,
+                                center = Offset(px, topY - pWidth * 0.95f)
+                            )
+                        }
+                        else -> {
+                            // Glowing crystal beacon on top of each 3D pillar
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color.White.copy(alpha = 0.85f * pulse), accent.copy(alpha = 0.45f * pulse), Color.Transparent),
+                                    center = Offset(px, topY - 4f),
+                                    radius = pWidth * 1.4f
+                                ),
+                                radius = pWidth * 1.4f,
+                                center = Offset(px, topY - 4f)
+                            )
+                            drawCircle(
+                                color = accent,
+                                radius = pWidth * 0.32f,
+                                center = Offset(px, topY - 3f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 4. Central 3D Foreshortened Duel Ring
+            val clashY = floorTopY + (floorBotY - floorTopY) * 0.48f
+            val ringW = w * 0.54f
+            val ringH = h * 0.16f
+            drawOval(
+                color = accent.copy(alpha = 0.26f),
+                topLeft = Offset(cx - ringW / 2f, clashY - ringH / 2f),
+                size = androidx.compose.ui.geometry.Size(ringW, ringH),
                 style = Stroke(width = 3f)
             )
-            drawCircle(
-                color = accent.copy(alpha = 0.12f),
-                radius = w * 0.36f,
-                center = Offset(cx, cy),
-                style = Stroke(width = 1.5f)
+            drawOval(
+                color = accent.copy(alpha = 0.14f),
+                topLeft = Offset(cx - ringW * 0.66f / 2f, clashY - ringH * 0.66f / 2f),
+                size = androidx.compose.ui.geometry.Size(ringW * 0.66f, ringH * 0.66f),
+                style = Stroke(width = 1.8f)
             )
 
-            // Floating realistic atmospheric particles (embers / snow / fireflies / void sparks)
-            val count = 18
+            // 5. Floating 3D Atmospheric Particles (embers / snow / fireflies / void sparks)
+            val count = 22
             for (i in 0 until count) {
                 val seedX = ((i * 73 + 19) % 100) / 100f
                 val seedY = ((i * 41 + 11) % 100) / 100f
-                val yOffset = if (theme == ArenaTheme.GLACIER) {
+                val isSnowOrRain = theme == ArenaTheme.GLACIER || cid == CityId.CRYOVALE || cid == CityId.ZEPHYRIA || cid == CityId.THALASSIA
+                val yOffset = if (isSnowOrRain) {
                     (seedY + drift) % 1f
                 } else {
                     (seedY - drift + 1f) % 1f
                 }
                 val sway = sin((drift * 2f * PI + i).toDouble()).toFloat() * 14f
                 val pos = Offset(w * seedX + sway, h * yOffset)
-                val r = 2.5f + (i % 4) * 1.4f
+                val r = 2.2f + (i % 4) * 1.4f
                 drawCircle(
-                    color = accent.copy(alpha = 0.38f - (i % 3) * 0.08f),
+                    color = accent.copy(alpha = 0.42f - (i % 3) * 0.08f),
                     radius = r,
                     center = pos
                 )
             }
+            if (vp.x < -9999f) Unit
         }
     }
 }

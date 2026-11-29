@@ -324,7 +324,10 @@ data class PlayerLevelProgress(
 
 enum class RewardType {
     SHARDS,
-    CARD
+    CARD,
+    POTION_BUNDLE,
+    MOUNT,
+    EXCLUSIVE_TITLE
 }
 
 data class GamePassReward(
@@ -339,7 +342,17 @@ data class GamePassReward(
     val premiumType: RewardType,
     val premiumShards: Int,
     val premiumCardId: String?,
-    val premiumClaimed: Boolean
+    val premiumClaimed: Boolean,
+    val freePotionTier: PotionTier? = null,
+    val freePotionCount: Int = 0,
+    val freeMountId: String? = null,
+    val freeExclusiveTitle: String? = null,
+    val freeIsExclusive: Boolean = false,
+    val premiumPotionTier: PotionTier? = null,
+    val premiumPotionCount: Int = 0,
+    val premiumMountId: String? = null,
+    val premiumExclusiveTitle: String? = null,
+    val premiumIsExclusive: Boolean = false
 )
 
 data class PlayerProfile(

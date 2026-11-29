@@ -1207,20 +1207,68 @@ object SeedCatalog {
         it.rarity == CardRarity.COMMUNE || it.rarity == CardRarity.RARE || it.rarity == CardRarity.EPIQUE
     }
 
-    // Game Pass rewards grant Shards & Rare/Normal cards (Epic, Legend & Modi stay paid in Collection Shop!)
+    // Game Pass rewards grant Shards, Rare/Normal cards, Potions, Seasonal Titles & Exclusive S1 Mounts (Epic/Legend/Modi cards stay paid in Collection Shop!)
     val baseGamePassRewards: List<GamePassReward> = listOf(
         GamePassReward(1, 0, "100 Éclats", RewardType.SHARDS, 100, null, false, "240 Éclats Élite", RewardType.SHARDS, 240, null, false),
-        GamePassReward(2, 100, "80 Éclats", RewardType.SHARDS, 80, null, false, "Carapace Givrée", RewardType.CARD, 0, "glacier_crab", false),
-        GamePassReward(3, 200, "120 Éclats", RewardType.SHARDS, 120, null, false, "280 Éclats Élite", RewardType.SHARDS, 280, null, false),
+        GamePassReward(
+            tierLevel = 2, xpRequired = 100,
+            freeTitle = "2x Potion Normale", freeType = RewardType.POTION_BUNDLE, freeShards = 0, freeCardId = null, freeClaimed = false,
+            premiumTitle = "Carapace Givrée", premiumType = RewardType.CARD, premiumShards = 0, premiumCardId = "glacier_crab", premiumClaimed = false,
+            freePotionTier = com.example.model.PotionTier.NORMAL, freePotionCount = 2,
+            premiumIsExclusive = true
+        ),
+        GamePassReward(
+            tierLevel = 3, xpRequired = 200,
+            freeTitle = "120 Éclats", freeType = RewardType.SHARDS, freeShards = 120, freeCardId = null, freeClaimed = false,
+            premiumTitle = "2x Potion Rare", premiumType = RewardType.POTION_BUNDLE, premiumShards = 0, premiumCardId = null, premiumClaimed = false,
+            premiumPotionTier = com.example.model.PotionTier.RARE, premiumPotionCount = 2, premiumIsExclusive = true
+        ),
         GamePassReward(4, 300, "Colosse d'Émeraude", RewardType.CARD, 0, "terra_golem", false, "350 Éclats Élite", RewardType.SHARDS, 350, null, false),
-        GamePassReward(5, 420, "150 Éclats", RewardType.SHARDS, 150, null, false, "Corbeau Nocturne", RewardType.CARD, 0, "obsidian_raven", false),
-        GamePassReward(6, 560, "180 Éclats", RewardType.SHARDS, 180, null, false, "420 Éclats Élite", RewardType.SHARDS, 420, null, false),
+        GamePassReward(
+            tierLevel = 5, xpRequired = 420,
+            freeTitle = "150 Éclats", freeType = RewardType.SHARDS, freeShards = 150, freeCardId = null, freeClaimed = false,
+            premiumTitle = "Corbeau Nocturne", premiumType = RewardType.CARD, premiumShards = 0, premiumCardId = "obsidian_raven", premiumClaimed = false,
+            premiumIsExclusive = true
+        ),
+        GamePassReward(
+            tierLevel = 6, xpRequired = 560,
+            freeTitle = "1x Potion Rare", freeType = RewardType.POTION_BUNDLE, freeShards = 0, freeCardId = null, freeClaimed = false,
+            premiumTitle = "Chimère d'Aurore S1", premiumType = RewardType.MOUNT, premiumShards = 0, premiumCardId = null, premiumClaimed = false,
+            freePotionTier = com.example.model.PotionTier.RARE, freePotionCount = 1,
+            premiumMountId = "mount_aurore_s1", premiumIsExclusive = true
+        ),
         GamePassReward(7, 720, "Hydre des Marais", RewardType.CARD, 0, "thorn_hydra", false, "480 Éclats Élite", RewardType.SHARDS, 480, null, false),
-        GamePassReward(8, 900, "220 Éclats", RewardType.SHARDS, 220, null, false, "550 Éclats Élite", RewardType.SHARDS, 550, null, false),
-        GamePassReward(9, 1100, "260 Éclats", RewardType.SHARDS, 260, null, false, "650 Éclats Légende", RewardType.SHARDS, 650, null, false),
-        GamePassReward(10, 1320, "320 Éclats", RewardType.SHARDS, 320, null, false, "750 Éclats Légende", RewardType.SHARDS, 750, null, false),
-        GamePassReward(11, 1550, "400 Éclats", RewardType.SHARDS, 400, null, false, "900 Éclats Légende", RewardType.SHARDS, 900, null, false),
-        GamePassReward(12, 1800, "500 Éclats", RewardType.SHARDS, 500, null, false, "1250 Éclats Légende", RewardType.SHARDS, 1250, null, false)
+        GamePassReward(
+            tierLevel = 8, xpRequired = 900,
+            freeTitle = "220 Éclats", freeType = RewardType.SHARDS, freeShards = 220, freeCardId = null, freeClaimed = false,
+            premiumTitle = "Titre : Pionnier S1", premiumType = RewardType.EXCLUSIVE_TITLE, premiumShards = 150, premiumCardId = null, premiumClaimed = false,
+            premiumExclusiveTitle = "Pionnier S1", premiumIsExclusive = true
+        ),
+        GamePassReward(
+            tierLevel = 9, xpRequired = 1100,
+            freeTitle = "1x Élixir Légende", freeType = RewardType.POTION_BUNDLE, freeShards = 0, freeCardId = null, freeClaimed = false,
+            premiumTitle = "650 Éclats Légende", premiumType = RewardType.SHARDS, premiumShards = 650, premiumCardId = null, premiumClaimed = false,
+            freePotionTier = com.example.model.PotionTier.LEGEND, freePotionCount = 1, freeIsExclusive = true
+        ),
+        GamePassReward(
+            tierLevel = 10, xpRequired = 1320,
+            freeTitle = "320 Éclats", freeType = RewardType.SHARDS, freeShards = 320, freeCardId = null, freeClaimed = false,
+            premiumTitle = "2x Élixir Légende", premiumType = RewardType.POTION_BUNDLE, premiumShards = 0, premiumCardId = null, premiumClaimed = false,
+            premiumPotionTier = com.example.model.PotionTier.LEGEND, premiumPotionCount = 2, premiumIsExclusive = true
+        ),
+        GamePassReward(
+            tierLevel = 11, xpRequired = 1550,
+            freeTitle = "400 Éclats", freeType = RewardType.SHARDS, freeShards = 400, freeCardId = null, freeClaimed = false,
+            premiumTitle = "Titre : Souverain S1", premiumType = RewardType.EXCLUSIVE_TITLE, premiumShards = 300, premiumCardId = null, premiumClaimed = false,
+            premiumExclusiveTitle = "Souverain S1", premiumIsExclusive = true
+        ),
+        GamePassReward(
+            tierLevel = 12, xpRequired = 1800,
+            freeTitle = "500 Éclats", freeType = RewardType.SHARDS, freeShards = 500, freeCardId = null, freeClaimed = false,
+            premiumTitle = "Phénix Solaire S1", premiumType = RewardType.MOUNT, premiumShards = 500, premiumCardId = null, premiumClaimed = false,
+            freeIsExclusive = true,
+            premiumMountId = "mount_phenix_s1", premiumIsExclusive = true
+        )
     )
 
     val waveShopPacks: List<WaveShopPack> = listOf(

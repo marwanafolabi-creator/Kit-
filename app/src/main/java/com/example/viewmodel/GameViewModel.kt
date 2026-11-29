@@ -16,6 +16,7 @@ import com.example.data.MatchRewardSummary
 import com.example.data.OfflineStore
 import com.example.data.PlayerCosmeticPrefs
 import com.example.data.PlayerCosmetics
+import com.example.data.RpgInventoryPrefs
 import com.example.data.SeedCatalog
 import com.example.data.UserProfileDoc
 import com.example.i18n.AppLanguage
@@ -23,7 +24,9 @@ import com.example.i18n.AppStrings
 import com.example.i18n.LanguagePrefs
 import com.example.i18n.stringsFor
 import com.example.model.AdventureCitySpec
+import com.example.model.AdventureQuest
 import com.example.model.AdventureWorldCatalog
+import com.example.model.CityHouseSpec
 import com.example.model.CityId
 import com.example.model.ElementType
 import com.example.model.GamePassReward
@@ -36,8 +39,11 @@ import com.example.model.OnlineCityPlayer
 import com.example.model.PassTier
 import com.example.model.PlayerLevelProgress
 import com.example.model.PlayerProfile
+import com.example.model.PotionTier
 import com.example.model.PublicPlayerInfo
 import com.example.model.RewardType
+import com.example.model.RpgCatalog
+import com.example.model.RpgInventoryState
 import com.example.model.WaveCheckoutTarget
 import com.example.model.WaveOrderInfo
 import com.example.notifications.NotificationHelper
@@ -116,6 +122,9 @@ class GameViewModel(
 
     private val _adventureEmote = MutableStateFlow("")
     val adventureEmote: StateFlow<String> = _adventureEmote.asStateFlow()
+
+    private val _rpgState = MutableStateFlow(RpgInventoryPrefs.load(context, currentUserId))
+    val rpgState: StateFlow<RpgInventoryState> = _rpgState.asStateFlow()
 
     private var timerJob: Job? = null
     private var aiTurnJob: Job? = null
@@ -347,6 +356,20 @@ class GameViewModel(
                 initialValue = emptyList()
             )
 
+    val allAdventurePlayersState: StateFlow<List<OnlineCityPlayer>> =
+        (if (isOfflineMode || repository == null) {
+            flowOf(emptyList())
+        } else {
+            repository.observeAllAdventurePlayers()
+                .map { list -> list.filter { it.userId != currentUserId } }
+                .catch { emit(emptyList()) }
+        })
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = emptyList()
+            )
+
     init {
         // Auto-fulfill any Wave order marked verified by Wave API / Merchant 0150604314
         if (!isOfflineMode && repository != null) {
@@ -481,11 +504,13 @@ class GameViewModel(
         }
     }
 
-    fun updateCosmetics(newCosmetics: PlayerCosmetics) {
+    fun updateCosmetics(newCosmetics: PlayerCosmetics, silent: Boolean = false) {
         SoundEffectsManager.playTap()
         _cosmetics.value = newCosmetics
         PlayerCosmeticPrefs.save(context, newCosmetics)
-        showMessage("Avatar & Arène enregistrés !")
+        if (!silent) {
+            showMessage("Avatar & Arène enregistrés !")
+        }
     }
 
     fun updateProfile(name: String, element: ElementType) {
@@ -761,8 +786,36 @@ class GameViewModel(
     }
 
     fun claimPassReward(tierLevel: Int, isPremiumTrack: Boolean) {
+        val reward = SeedCatalog.baseGamePassRewards.firstOrNull { it.tierLevel == tierLevel } ?: return
+        val rewardType = if (isPremiumTrack) reward.premiumType else reward.freeType
+        val potionTier = if (isPremiumTrack) reward.premiumPotionTier else reward.freePotionTier
+        val potionCount = if (isPremiumTrack) reward.premiumPotionCount else reward.freePotionCount
+        val mountId = if (isPremiumTrack) reward.premiumMountId else reward.freeMountId
+        val exclusiveTitle = if (isPremiumTrack) reward.premiumExclusiveTitle else reward.freeExclusiveTitle
+        val title = if (isPremiumTrack) reward.premiumTitle else reward.freeTitle
+
+        fun applyExclusiveRpgRewards() {
+            if (rewardType == RewardType.POTION_BUNDLE && potionTier != null && potionCount > 0) {
+                updateRpgState { st ->
+                    when (potionTier) {
+                        PotionTier.NORMAL -> st.copy(normalPotions = st.normalPotions + potionCount)
+                        PotionTier.RARE -> st.copy(rarePotions = st.rarePotions + potionCount)
+                        PotionTier.LEGEND -> st.copy(legendPotions = st.legendPotions + potionCount)
+                    }
+                }
+            } else if (rewardType == RewardType.MOUNT && mountId != null) {
+                updateRpgState { st ->
+                    st.copy(
+                        ownedMountIds = st.ownedMountIds + mountId,
+                        equippedMountId = st.equippedMountId ?: mountId
+                    )
+                }
+            } else if (rewardType == RewardType.EXCLUSIVE_TITLE && !exclusiveTitle.isNullOrBlank()) {
+                updateCosmetics(_cosmetics.value.copy(titleTag = exclusiveTitle), silent = true)
+            }
+        }
+
         if (isOfflineMode || repository == null) {
-            val reward = SeedCatalog.baseGamePassRewards.firstOrNull { it.tierLevel == tierLevel } ?: return
             val doc = _offlineProfileFlow.value
             val domain = doc.toDomainProfile()
             if (domain.xp < reward.xpRequired) {
@@ -782,14 +835,13 @@ class GameViewModel(
             var newShards = doc.shards
             val unlocked = doc.unlockedCardIds.toMutableList()
             val levels = doc.cardLevels.toMutableMap()
-            val rewardType = if (isPremiumTrack) reward.premiumType else reward.freeType
             val shardsToAdd = if (isPremiumTrack) reward.premiumShards else reward.freeShards
             val cardIdToGrant = if (isPremiumTrack) reward.premiumCardId else reward.freeCardId
-            val title = if (isPremiumTrack) reward.premiumTitle else reward.freeTitle
 
-            if (rewardType == RewardType.SHARDS && shardsToAdd > 0) {
+            if (shardsToAdd > 0) {
                 newShards += shardsToAdd
-            } else if (rewardType == RewardType.CARD && cardIdToGrant != null) {
+            }
+            if (rewardType == RewardType.CARD && cardIdToGrant != null) {
                 if (cardIdToGrant !in unlocked) {
                     unlocked.add(cardIdToGrant)
                     levels[cardIdToGrant] = 1L
@@ -807,17 +859,41 @@ class GameViewModel(
             )
             offlineStore.saveProfileDoc(updated)
             _offlineProfileFlow.value = updated
+            applyExclusiveRpgRewards()
             SoundEffectsManager.playReward()
-            showMessage("Récompense obtenue : $title !")
+            showMessage("Objet exclusif obtenu : $title !")
             return
         }
         viewModelScope.launch {
             repository.claimPassReward(currentUserId, tierLevel, isPremiumTrack)
                 .onSuccess {
+                    applyExclusiveRpgRewards()
                     SoundEffectsManager.playReward()
                     showMessage(it)
                 }
                 .onFailure { showMessage(it.message ?: "Récompense verrouillée") }
+        }
+    }
+
+    fun claimAllAvailablePassRewards() {
+        val dash = (dashboardState.value as? UiState.Success)?.data ?: return
+        val xp = dash.profile.xp
+        val hasPremium = dash.profile.passTier != PassTier.GRATUIT
+        var claimedAny = false
+        dash.passRewards.forEach { reward ->
+            if (xp >= reward.xpRequired) {
+                if (!reward.freeClaimed) {
+                    claimPassReward(reward.tierLevel, false)
+                    claimedAny = true
+                }
+                if (hasPremium && !reward.premiumClaimed) {
+                    claimPassReward(reward.tierLevel, true)
+                    claimedAny = true
+                }
+            }
+        }
+        if (!claimedAny) {
+            showMessage("Aucune récompense prête à réclamer pour le moment.")
         }
     }
 
@@ -1084,6 +1160,237 @@ class GameViewModel(
         )
         _battleState.value = battle
         startTurnTimer()
+    }
+
+    // --- RPG Menu Objet, Potions, Magasin, Montures, Centre de Soins, Cartes PNJ & Quêtes ---
+
+    private fun updateRpgState(transform: (RpgInventoryState) -> RpgInventoryState) {
+        val next = transform(_rpgState.value)
+        _rpgState.value = next
+        RpgInventoryPrefs.save(context, currentUserId, next)
+    }
+
+    private fun adjustShardsWithAction(
+        deltaShards: Long,
+        deltaXp: Long = 0L,
+        onSuccess: () -> Unit
+    ) {
+        if (isOfflineMode || repository == null) {
+            val doc = _offlineProfileFlow.value
+            val updatedShards = doc.shards + deltaShards
+            if (updatedShards < 0L) {
+                showMessage("Éclats insuffisants (${-deltaShards} ✦ requis).")
+                return
+            }
+            val updated = doc.copy(
+                shards = updatedShards.coerceIn(0L, 1_000_000L),
+                xp = (doc.xp + deltaXp).coerceIn(0L, 1_000_000L)
+            )
+            offlineStore.saveProfileDoc(updated)
+            _offlineProfileFlow.value = updated
+            onSuccess()
+            return
+        }
+        viewModelScope.launch {
+            repository.adjustPlayerShards(currentUserId, deltaShards, deltaXp)
+                .onSuccess { onSuccess() }
+                .onFailure { showMessage(it.message ?: "Éclats insuffisants.") }
+        }
+    }
+
+    fun buyPotion(tier: PotionTier, quantity: Int = 1) {
+        val qty = quantity.coerceIn(1, 10)
+        val totalCost = tier.priceShards.toLong() * qty
+        adjustShardsWithAction(-totalCost) {
+            updateRpgState { st ->
+                val added = when (tier) {
+                    PotionTier.NORMAL -> st.copy(normalPotions = st.normalPotions + qty)
+                    PotionTier.RARE -> st.copy(rarePotions = st.rarePotions + qty)
+                    PotionTier.LEGEND -> st.copy(legendPotions = st.legendPotions + qty)
+                }
+                added.copy(shopPurchasesCount = added.shopPurchasesCount + 1)
+            }
+            SoundEffectsManager.playReward()
+            showMessage("Acheté : ${qty}x ${tier.labelFr} !")
+        }
+    }
+
+    fun buyMountCard(mountId: String) {
+        val mount = RpgCatalog.mountById(mountId) ?: return
+        if (mount.id in _rpgState.value.ownedMountIds) {
+            equipOrUnequipMount(mount.id)
+            return
+        }
+        if (mount.isPassExclusive) {
+            showMessage("${mount.name} se débloque exclusivement dans le Game Pass Saison 1 !")
+            return
+        }
+        adjustShardsWithAction(-mount.priceShards.toLong()) {
+            updateRpgState { st ->
+                st.copy(
+                    ownedMountIds = st.ownedMountIds + mount.id,
+                    equippedMountId = mount.id,
+                    shopPurchasesCount = st.shopPurchasesCount + 1
+                )
+            }
+            SoundEffectsManager.playReward()
+            showMessage("Monture débloquée et équipée : ${mount.name} (${mount.bonusLabelFr}) !")
+        }
+    }
+
+    fun equipOrUnequipMount(mountId: String) {
+        val mount = RpgCatalog.mountById(mountId) ?: return
+        val current = _rpgState.value
+        if (mountId !in current.ownedMountIds) {
+            showMessage("Achetez d'abord ${mount.name} au Magasin !")
+            return
+        }
+        SoundEffectsManager.playTap()
+        val unequip = current.equippedMountId == mountId
+        updateRpgState { st ->
+            st.copy(equippedMountId = if (unequip) null else mountId)
+        }
+        showMessage(
+            if (unequip) "${mount.name} rangée dans votre sac."
+            else "${mount.name} équipée (${mount.bonusLabelFr}) !"
+        )
+    }
+
+    fun usePotionOutsideBattle(tier: PotionTier) {
+        val current = _rpgState.value
+        if (current.potionCount(tier) <= 0) {
+            showMessage("Aucune ${tier.labelFr} disponible. Visitez un Magasin !")
+            return
+        }
+        if (current.injuredCardIds.isEmpty()) {
+            showMessage("Toutes vos cartes sont déjà en pleine forme !")
+            return
+        }
+        val toHeal = current.injuredCardIds.take(tier.cardsHealedCount).toSet()
+        updateRpgState { st ->
+            val afterCount = when (tier) {
+                PotionTier.NORMAL -> st.copy(normalPotions = (st.normalPotions - 1).coerceAtLeast(0))
+                PotionTier.RARE -> st.copy(rarePotions = (st.rarePotions - 1).coerceAtLeast(0))
+                PotionTier.LEGEND -> st.copy(legendPotions = (st.legendPotions - 1).coerceAtLeast(0))
+            }
+            afterCount.copy(injuredCardIds = afterCount.injuredCardIds - toHeal)
+        }
+        SoundEffectsManager.playReward()
+        showMessage("${tier.labelFr} utilisée : ${toHeal.size} carte(s) soignée(s) !")
+    }
+
+    fun usePotionInBattle(tier: PotionTier) {
+        val currentBattle = _battleState.value ?: return
+        if (!currentBattle.isPlayerTurn || currentBattle.winner != BattleWinner.NONE) return
+        val inv = _rpgState.value
+        if (inv.potionCount(tier) <= 0) {
+            showMessage("Vous n'avez plus de ${tier.labelFr} !")
+            return
+        }
+        if (currentBattle.player.hp >= currentBattle.player.maxHp) {
+            showMessage("Vos PV sont déjà au maximum (${currentBattle.player.maxHp} PV).")
+            return
+        }
+        val result = BattleEngine.usePotionInBattle(currentBattle, tier) ?: return
+        updateRpgState { st ->
+            when (tier) {
+                PotionTier.NORMAL -> st.copy(normalPotions = (st.normalPotions - 1).coerceAtLeast(0))
+                PotionTier.RARE -> st.copy(rarePotions = (st.rarePotions - 1).coerceAtLeast(0))
+                PotionTier.LEGEND -> st.copy(legendPotions = (st.legendPotions - 1).coerceAtLeast(0))
+            }
+        }
+        SoundEffectsManager.playReward()
+        applyLocalOrCloudState(result.first, result.second)
+    }
+
+    fun healAllCardsAtCenter() {
+        val count = _rpgState.value.injuredCardIds.size
+        updateRpgState { st ->
+            st.copy(
+                injuredCardIds = emptySet(),
+                healCenterUsesCount = st.healCenterUsesCount + 1
+            )
+        }
+        SoundEffectsManager.playReward()
+        showMessage(
+            if (count > 0) "Centre de Soins : $count carte(s) entièrement restaurée(s) !"
+            else "Centre de Soins : toute votre équipe est au sommet de sa forme !"
+        )
+    }
+
+    fun discoverCityNpc(cityId: String) {
+        val npc = RpgCatalog.npcForCity(CityId.fromId(cityId))
+        if (npc.id !in _rpgState.value.unlockedNpcCardIds) {
+            updateRpgState { st ->
+                st.copy(unlockedNpcCardIds = st.unlockedNpcCardIds + npc.id)
+            }
+            SoundEffectsManager.playReward()
+            showMessage("Nouvelle Carte PNJ obtenue : ${npc.name} !")
+        }
+    }
+
+    fun markHouseEntered(houseId: String) {
+        SoundEffectsManager.playTap()
+        if (houseId !in _rpgState.value.visitedHouseIds) {
+            updateRpgState { st -> st.copy(visitedHouseIds = st.visitedHouseIds + houseId) }
+        }
+    }
+
+    fun acceptHouseQuest(house: CityHouseSpec) {
+        val quest = RpgCatalog.questById(house.questId) ?: return
+        val cur = _rpgState.value
+        val visited = cur.visitedHouseIds + house.id
+        if (quest.id in cur.acceptedHouseQuestIds || quest.id in cur.claimedQuestIds) {
+            updateRpgState { st -> st.copy(visitedHouseIds = visited) }
+            showMessage("Quête déjà suivie : ${quest.titleFr}")
+            return
+        }
+        updateRpgState { st ->
+            st.copy(
+                visitedHouseIds = visited,
+                acceptedHouseQuestIds = st.acceptedHouseQuestIds + quest.id
+            )
+        }
+        SoundEffectsManager.playReward()
+        showMessage("Nouvelle quête de ${house.npcName} acceptée : ${quest.titleFr} !")
+    }
+
+    fun claimQuestReward(quest: AdventureQuest) {
+        val dash = (dashboardState.value as? UiState.Success)?.data ?: return
+        val st = _rpgState.value
+        if (quest.id in st.claimedQuestIds) {
+            showMessage("Quête déjà réclamée.")
+            return
+        }
+        val progress = st.questProgress(quest, dash.profile.clearedCities.size)
+        if (progress < quest.targetCount) {
+            showMessage("Progression : $progress/${quest.targetCount}")
+            return
+        }
+        adjustShardsWithAction(quest.rewardShards.toLong(), quest.rewardXp.toLong()) {
+            updateRpgState { cur ->
+                var next = cur.copy(
+                    claimedQuestIds = cur.claimedQuestIds + quest.id,
+                    acceptedHouseQuestIds = cur.acceptedHouseQuestIds + quest.id
+                )
+                val potTier = quest.rewardPotionTier
+                if (potTier != null && quest.rewardPotionCount > 0) {
+                    next = when (potTier) {
+                        PotionTier.NORMAL -> next.copy(normalPotions = next.normalPotions + quest.rewardPotionCount)
+                        PotionTier.RARE -> next.copy(rarePotions = next.rarePotions + quest.rewardPotionCount)
+                        PotionTier.LEGEND -> next.copy(legendPotions = next.legendPotions + quest.rewardPotionCount)
+                    }
+                }
+                val mountId = quest.rewardMountId
+                if (mountId != null) {
+                    next = next.copy(ownedMountIds = next.ownedMountIds + mountId)
+                }
+                next
+            }
+            SoundEffectsManager.playVictory()
+            val xpSuffix = if (quest.rewardXp > 0) " & +${quest.rewardXp} XP" else ""
+            showMessage("Quête terminée : ${quest.titleFr} (+${quest.rewardShards} ✦$xpSuffix) !")
+        }
     }
 
     fun challengeCityOnlinePlayer(target: OnlineCityPlayer) {
@@ -1446,6 +1753,16 @@ class GameViewModel(
         val won = finished.winner == BattleWinner.PLAYER
         if (won) SoundEffectsManager.playVictory() else SoundEffectsManager.playDefeat()
 
+        val fallenIds = finished.player.graveyard.map { it.id }.toSet()
+        if (fallenIds.isNotEmpty() || (won && finished.adventureEncounterKind == "WILD")) {
+            updateRpgState { st ->
+                st.copy(
+                    injuredCardIds = st.injuredCardIds + fallenIds,
+                    wildBattlesWon = st.wildBattlesWon + if (won && finished.adventureEncounterKind == "WILD") 1 else 0
+                )
+            }
+        }
+
         val isMultiplayer = finished.mode == BattleMode.CLOUD_MULTIPLAYER
         val arenaLabel = finished.arenaTheme.name.lowercase().replaceFirstChar { it.uppercase() }
         val modeLabel = when {
@@ -1459,7 +1776,7 @@ class GameViewModel(
             val domain = doc.toDomainProfile()
             val passTier = domain.passTier
             val baseXp = if (won) 140 else 65
-            val earnedXp = (baseXp * passTier.xpMultiplier).toInt()
+            var earnedXp = (baseXp * passTier.xpMultiplier).toInt()
             val earnedShards = if (won) 95 else 40
             val newStreak = if (won) doc.winStreak + 1 else 0L
             var newXp = doc.xp + earnedXp
@@ -1470,14 +1787,18 @@ class GameViewModel(
             var adventureNote = ""
 
             if (won && finished.adventureEncounterKind == "WILD" && finished.adventureTargetCardId.isNotBlank()) {
+                val city = AdventureWorldCatalog.cityById(finished.adventureCityId)
+                val wildXp = city.wildRewardXp
+                earnedXp += wildXp
+                newXp += wildXp
                 val base = SeedCatalog.cardById(finished.adventureTargetCardId)
                 if (base != null && !base.isPaidTier && base.id !in unlocked) {
                     unlocked.add(base.id)
                     levels[base.id] = 1L
-                    adventureNote = "Carte sauvage capturée : ${base.name} !"
+                    adventureNote = "Carte sauvage capturée : ${base.name} (+$wildXp XP) !"
                 } else if (base != null) {
                     newShards += 45L
-                    adventureNote = "Prime sauvage ${base.name} : +45 ✦ !"
+                    adventureNote = "Victoire sauvage ${base.name} : +45 ✦ & +$wildXp XP !"
                 }
             } else if (won && finished.adventureEncounterKind == "BOSS" && finished.adventureCityId.isNotBlank()) {
                 val city = AdventureWorldCatalog.cityById(finished.adventureCityId)

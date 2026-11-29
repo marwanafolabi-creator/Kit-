@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,8 +18,10 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -124,16 +127,22 @@ fun AuthScreen(
                 )
         )
 
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(horizontal = 24.dp, vertical = 16.dp)
-                .widthIn(max = 520.dp)
-                .align(Alignment.Center),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 24.dp, vertical = 12.dp)
+                .widthIn(max = 880.dp)
+                .align(Alignment.Center)
         ) {
+            val isLandscape = maxWidth > maxHeight
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = if (isLandscape) Arrangement.spacedBy(12.dp) else Arrangement.SpaceBetween
+            ) {
             // Top 5-Language Switcher Bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -168,163 +177,292 @@ fun AuthScreen(
                 }
             }
 
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.app_icon_monstre),
-                    contentDescription = s.appTitle,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(88.dp)
-                        .clip(CircleShape)
-                        .border(2.dp, SolarGold, CircleShape)
-                )
-                Spacer(Modifier.height(16.dp))
-
-                Text(
-                    text = s.appTitle,
-                    style = MaterialTheme.typography.displaySmall,
-                    color = SolarGold,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = s.authSubtitle,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MistSlate,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(Modifier.height(22.dp))
-
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = ObsidianCard.copy(alpha = 0.92f),
-                    border = BorderStroke(1.dp, ObsidianBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                if (isLandscape) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        FeatureRow(
-                            icon = Icons.Rounded.Groups,
-                            tint = ArcaneCyan,
-                            title = s.authFeatureMultiTitle,
-                            subtitle = s.authFeatureMultiSub
-                        )
-                        FeatureRow(
-                            icon = Icons.Rounded.MilitaryTech,
-                            tint = SolarGold,
-                            title = s.authFeaturePassTitle,
-                            subtitle = s.authFeaturePassSub
-                        )
-                        FeatureRow(
-                            icon = Icons.Rounded.AutoAwesome,
-                            tint = CrimsonPyro,
-                            title = s.authFeatureCardsTitle,
-                            subtitle = s.authFeatureCardsSub
-                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.app_icon_monstre),
+                                contentDescription = s.appTitle,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(CircleShape)
+                                    .border(2.dp, SolarGold, CircleShape)
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = s.appTitle,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = SolarGold,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = s.authSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MistSlate,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = ObsidianCard.copy(alpha = 0.92f),
+                                border = BorderStroke(1.dp, ObsidianBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    FeatureRow(Icons.Rounded.Groups, ArcaneCyan, s.authFeatureMultiTitle, s.authFeatureMultiSub)
+                                    FeatureRow(Icons.Rounded.MilitaryTech, SolarGold, s.authFeaturePassTitle, s.authFeaturePassSub)
+                                    FeatureRow(Icons.Rounded.AutoAwesome, CrimsonPyro, s.authFeatureCardsTitle, s.authFeatureCardsSub)
+                                }
+                            }
+                        }
+
+                        Column(modifier = Modifier.weight(0.95f)) {
+                            if (errorMessage != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = CrimsonPyro.copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, CrimsonPyro),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 10.dp)
+                                ) {
+                                    Text(
+                                        text = errorMessage.orEmpty(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = FrostWhite,
+                                        modifier = Modifier.padding(10.dp),
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+
+                            Button(
+                                onClick = {
+                                    errorMessage = null
+                                    isLoading = true
+                                    onGoogleSignInClicked(
+                                        context = context,
+                                        credentialManager = credentialManager,
+                                        onAuthSuccess = {
+                                            isLoading = false
+                                            onAuthSuccess()
+                                        },
+                                        onAuthError = { msg ->
+                                            isLoading = false
+                                            errorMessage = msg
+                                        },
+                                        scope = scope,
+                                        onAuthCancelled = { isLoading = false }
+                                    )
+                                },
+                                enabled = !isLoading,
+                                colors = ButtonDefaults.buttonColors(containerColor = SolarGold, contentColor = ObsidianAbyss),
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                                    .testTag("google_sign_in_button")
+                            ) {
+                                if (isLoading) {
+                                    CircularProgressIndicator(color = ObsidianAbyss, strokeWidth = 2.5.dp, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(s.authSigningIn, style = MaterialTheme.typography.labelLarge)
+                                } else {
+                                    Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(s.authSignInGoogle, style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+
+                            Spacer(Modifier.height(10.dp))
+
+                            OutlinedButton(
+                                onClick = onPlayOffline,
+                                enabled = !isLoading,
+                                border = BorderStroke(1.5.dp, ArcaneCyan),
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("play_offline_button")
+                            ) {
+                                Icon(Icons.Rounded.WifiOff, contentDescription = null, tint = ArcaneCyan, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(text = s.authPlayOffline, style = MaterialTheme.typography.labelLarge, color = ArcaneCyan)
+                            }
+                        }
+                    }
+                } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.app_icon_monstre),
+                        contentDescription = s.appTitle,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(88.dp)
+                            .clip(CircleShape)
+                            .border(2.dp, SolarGold, CircleShape)
+                    )
+                    Spacer(Modifier.height(16.dp))
+
+                    Text(
+                        text = s.appTitle,
+                        style = MaterialTheme.typography.displaySmall,
+                        color = SolarGold,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = s.authSubtitle,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MistSlate,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(Modifier.height(22.dp))
+
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = ObsidianCard.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, ObsidianBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            FeatureRow(
+                                icon = Icons.Rounded.Groups,
+                                tint = ArcaneCyan,
+                                title = s.authFeatureMultiTitle,
+                                subtitle = s.authFeatureMultiSub
+                            )
+                            FeatureRow(
+                                icon = Icons.Rounded.MilitaryTech,
+                                tint = SolarGold,
+                                title = s.authFeaturePassTitle,
+                                subtitle = s.authFeaturePassSub
+                            )
+                            FeatureRow(
+                                icon = Icons.Rounded.AutoAwesome,
+                                tint = CrimsonPyro,
+                                title = s.authFeatureCardsTitle,
+                                subtitle = s.authFeatureCardsSub
+                            )
+                        }
                     }
                 }
-            }
 
-            Column(modifier = Modifier.fillMaxWidth()) {
-                if (errorMessage != null) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = CrimsonPyro.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, CrimsonPyro),
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (errorMessage != null) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = CrimsonPyro.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, CrimsonPyro),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp)
+                        ) {
+                            Text(
+                                text = errorMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = FrostWhite,
+                                modifier = Modifier.padding(12.dp),
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            errorMessage = null
+                            isLoading = true
+                            onGoogleSignInClicked(
+                                context = context,
+                                credentialManager = credentialManager,
+                                onAuthSuccess = {
+                                    isLoading = false
+                                    onAuthSuccess()
+                                },
+                                onAuthError = { msg ->
+                                    isLoading = false
+                                    errorMessage = msg
+                                },
+                                scope = scope,
+                                onAuthCancelled = {
+                                    isLoading = false
+                                }
+                            )
+                        },
+                        enabled = !isLoading,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SolarGold,
+                            contentColor = ObsidianAbyss
+                        ),
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 12.dp)
+                            .height(54.dp)
+                            .testTag("google_sign_in_button")
                     ) {
-                        Text(
-                            text = errorMessage.orEmpty(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = FrostWhite,
-                            modifier = Modifier.padding(12.dp),
-                            textAlign = TextAlign.Center
-                        )
+                        if (isLoading) {
+                            CircularProgressIndicator(
+                                color = ObsidianAbyss,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(s.authSigningIn, style = MaterialTheme.typography.labelLarge)
+                        } else {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Login,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(s.authSignInGoogle, style = MaterialTheme.typography.labelLarge)
+                        }
                     }
-                }
 
-                Button(
-                    onClick = {
-                        errorMessage = null
-                        isLoading = true
-                        onGoogleSignInClicked(
-                            context = context,
-                            credentialManager = credentialManager,
-                            onAuthSuccess = {
-                                isLoading = false
-                                onAuthSuccess()
-                            },
-                            onAuthError = { msg ->
-                                isLoading = false
-                                errorMessage = msg
-                            },
-                            scope = scope,
-                            onAuthCancelled = {
-                                isLoading = false
-                            }
-                        )
-                    },
-                    enabled = !isLoading,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = SolarGold,
-                        contentColor = ObsidianAbyss
-                    ),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .testTag("google_sign_in_button")
-                ) {
-                    if (isLoading) {
-                        CircularProgressIndicator(
-                            color = ObsidianAbyss,
-                            strokeWidth = 2.5.dp,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(s.authSigningIn, style = MaterialTheme.typography.labelLarge)
-                    } else {
+                    Spacer(Modifier.height(10.dp))
+
+                    OutlinedButton(
+                        onClick = onPlayOffline,
+                        enabled = !isLoading,
+                        border = BorderStroke(1.5.dp, ArcaneCyan),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("play_offline_button")
+                    ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Login,
+                            imageVector = Icons.Rounded.WifiOff,
                             contentDescription = null,
-                            modifier = Modifier.size(20.dp)
+                            tint = ArcaneCyan,
+                            modifier = Modifier.size(18.dp)
                         )
-                        Spacer(Modifier.width(10.dp))
-                        Text(s.authSignInGoogle, style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = s.authPlayOffline,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ArcaneCyan
+                        )
                     }
                 }
-
-                Spacer(Modifier.height(10.dp))
-
-                OutlinedButton(
-                    onClick = onPlayOffline,
-                    enabled = !isLoading,
-                    border = BorderStroke(1.5.dp, ArcaneCyan),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("play_offline_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.WifiOff,
-                        contentDescription = null,
-                        tint = ArcaneCyan,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = s.authPlayOffline,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = ArcaneCyan
-                    )
                 }
             }
         }

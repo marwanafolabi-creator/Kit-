@@ -12,11 +12,16 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
 import androidx.compose.material.icons.rounded.Explore
@@ -52,8 +57,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -69,14 +76,19 @@ import com.example.i18n.AppStrings
 import com.example.i18n.LanguagePrefs
 import com.example.i18n.LocalAppStrings
 import com.example.i18n.stringsFor
+import com.example.model.AdventureWorldCatalog
 import com.example.model.MonsterCard
 import com.example.model.WaveCheckoutTarget
 import com.example.notifications.NotificationHelper
 import com.example.payments.WavePaymentService
-import com.example.ui.components.AvatarArenaStudioDialog
 import com.example.ui.components.BattleHistoryDialog
 import com.example.ui.components.BoutiqueShopDialog
 import com.example.ui.components.CardDetailDialog
+import com.example.ui.components.CharacterCreationDialog
+import com.example.ui.components.CityShopDialog
+import com.example.ui.components.HealCenterDialog
+import com.example.ui.components.ObjectMenuDialog
+import com.example.ui.components.ObjectMenuTab
 import com.example.ui.components.WavePaymentDialog
 import com.example.ui.screens.AdventureScreen
 import com.example.ui.screens.ArenaHomeScreen
@@ -257,6 +269,8 @@ private fun AuthenticatedApp(
     val playerAdventurePos by viewModel.playerAdventurePos.collectAsStateWithLifecycle()
     val adventureEmote by viewModel.adventureEmote.collectAsStateWithLifecycle()
     val onlineCityPlayers by viewModel.onlineCityPlayersState.collectAsStateWithLifecycle()
+    val allAdventurePlayers by viewModel.allAdventurePlayersState.collectAsStateWithLifecycle()
+    val rpgState by viewModel.rpgState.collectAsStateWithLifecycle()
 
     var currentTab by remember { mutableStateOf(MainTab.ARENA) }
     var inspectedCardId by remember { mutableStateOf<String?>(null) }
@@ -264,6 +278,9 @@ private fun AuthenticatedApp(
     var showAvatarStudio by remember { mutableStateOf(false) }
     var showShopDialog by remember { mutableStateOf(false) }
     var showHistoryDialog by remember { mutableStateOf(false) }
+    var objectMenuTab by remember { mutableStateOf<ObjectMenuTab?>(null) }
+    var showCityShop by remember { mutableStateOf(false) }
+    var showHealCenter by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -296,6 +313,9 @@ private fun AuthenticatedApp(
     LaunchedEffect(currentTab, isOfflineMode) {
         if (currentTab == MainTab.ADVENTURE) {
             viewModel.pushAdventurePresence(force = true)
+            if (!cosmetics.characterCreated) {
+                showAvatarStudio = true
+            }
         }
     }
 
@@ -312,12 +332,14 @@ private fun AuthenticatedApp(
         BattleArenaScreen(
             battle = activeBattle,
             snackbarHostState = snackbarHostState,
+            rpgState = rpgState,
             onSelectHandCard = { idx -> viewModel.selectHandCard(idx, strings) },
             onPlayerSlotClick = { slot -> viewModel.onPlayerSlotClicked(slot, strings) },
             onSelectBoardAttack = { idx -> viewModel.selectBoardAttack(idx, strings) },
             onOpponentSlotClick = { slot -> viewModel.onOpponentSlotClicked(slot, strings) },
             onOpponentHeroClick = { viewModel.onOpponentHeroClicked(strings) },
             onUseHeroPower = { viewModel.activateHeroPower(strings) },
+            onUsePotionInBattle = viewModel::usePotionInBattle,
             onEndTurn = viewModel::endPlayerTurn,
             onSendEmote = viewModel::sendEmote,
             onSurrender = viewModel::surrenderBattle,
@@ -352,12 +374,15 @@ private fun AuthenticatedApp(
         )
     }
 
-    if (showAvatarStudio) {
-        AvatarArenaStudioDialog(
+    if (showAvatarStudio && currentDash != null) {
+        CharacterCreationDialog(
+            initialName = currentDash.profile.playerName,
+            initialElement = currentDash.profile.avatarElement,
             initialCosmetics = cosmetics,
             onDismiss = { showAvatarStudio = false },
-            onSave = { updated ->
-                viewModel.updateCosmetics(updated)
+            onSave = { name, elem, updatedCosmetics ->
+                viewModel.updateCosmetics(updatedCosmetics, silent = true)
+                viewModel.updateProfile(name, elem)
                 showAvatarStudio = false
             }
         )
@@ -406,6 +431,45 @@ private fun AuthenticatedApp(
         )
     }
 
+    val activeObjectTab = objectMenuTab
+    if (activeObjectTab != null && currentDash != null) {
+        ObjectMenuDialog(
+            initialTab = activeObjectTab,
+            playerShards = currentDash.profile.shards.toInt(),
+            rpgState = rpgState,
+            deckCards = currentDash.deck,
+            clearedCitiesCount = currentDash.profile.clearedCities.size,
+            onUsePotionOutside = viewModel::usePotionOutsideBattle,
+            onEquipMount = viewModel::equipOrUnequipMount,
+            onOpenShop = { showCityShop = true },
+            onOpenHealCenter = { showHealCenter = true },
+            onClaimQuest = viewModel::claimQuestReward,
+            onDismiss = { objectMenuTab = null }
+        )
+    }
+
+    if (showCityShop && currentDash != null) {
+        CityShopDialog(
+            city = AdventureWorldCatalog.cityById(currentCityId),
+            playerShards = currentDash.profile.shards.toInt(),
+            rpgState = rpgState,
+            onBuyPotion = viewModel::buyPotion,
+            onBuyMount = viewModel::buyMountCard,
+            onDismiss = { showCityShop = false }
+        )
+    }
+
+    if (showHealCenter && currentDash != null) {
+        HealCenterDialog(
+            city = AdventureWorldCatalog.cityById(currentCityId),
+            deckCards = currentDash.deck,
+            rpgState = rpgState,
+            onHealAllAtCenter = viewModel::healAllCardsAtCenter,
+            onUsePotionOutside = viewModel::usePotionOutsideBattle,
+            onDismiss = { showHealCenter = false }
+        )
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
 
@@ -414,7 +478,7 @@ private fun AuthenticatedApp(
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
-                if (!useRail) {
+                if (!useRail && currentTab != MainTab.ADVENTURE) {
                     val bottomBarTabs = remember {
                         listOf(
                             MainTab.ARENA,
@@ -458,31 +522,48 @@ private fun AuthenticatedApp(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                if (useRail) {
-                    NavigationRail(containerColor = ObsidianSurface) {
-                        MainTab.entries.forEach { tab ->
-                            val label = tab.label(strings)
-                            NavigationRailItem(
-                                selected = currentTab == tab,
-                                onClick = { currentTab = tab },
-                                icon = { Icon(tab.icon, contentDescription = label) },
-                                label = {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = ObsidianAbyss,
-                                    selectedTextColor = SolarGold,
-                                    indicatorColor = SolarGold,
-                                    unselectedIconColor = MistSlate,
-                                    unselectedTextColor = MistSlate
-                                ),
-                                modifier = Modifier.testTag(tab.testTag)
-                            )
+                if (useRail && currentTab != MainTab.ADVENTURE) {
+                    NavigationRail(
+                        containerColor = ObsidianSurface,
+                        modifier = Modifier.width(88.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            MainTab.entries.forEach { tab ->
+                                val label = tab.label(strings)
+                                NavigationRailItem(
+                                    selected = currentTab == tab,
+                                    onClick = { currentTab = tab },
+                                    icon = {
+                                        Icon(
+                                            imageVector = tab.icon,
+                                            contentDescription = label,
+                                            modifier = Modifier.size(26.dp)
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = ObsidianAbyss,
+                                        selectedTextColor = SolarGold,
+                                        indicatorColor = SolarGold,
+                                        unselectedIconColor = MistSlate,
+                                        unselectedTextColor = MistSlate
+                                    ),
+                                    modifier = Modifier
+                                        .padding(vertical = 2.dp)
+                                        .testTag(tab.testTag)
+                                )
+                            }
                         }
                     }
                 }
@@ -508,6 +589,7 @@ private fun AuthenticatedApp(
                                     data = state.data,
                                     matchHistory = history,
                                     cosmetics = cosmetics,
+                                    rpgState = rpgState,
                                     isOfflineMode = isOfflineMode,
                                     soundEnabled = soundEnabled,
                                     currentLanguage = currentLanguage,
@@ -516,6 +598,7 @@ private fun AuthenticatedApp(
                                     onReplayIntro = onReplayIntro,
                                     onStartAiBattle = viewModel::startAiBattle,
                                     onOpenAdventure = { currentTab = MainTab.ADVENTURE },
+                                    onOpenObjectMenu = { objectMenuTab = it },
                                     onOpenMultiplayer = { currentTab = MainTab.MULTIPLAYER },
                                     onOpenCommunity = { currentTab = MainTab.COMMUNITY },
                                     onOpenGamePass = { currentTab = MainTab.GAME_PASS },
@@ -535,11 +618,13 @@ private fun AuthenticatedApp(
                                 MainTab.ADVENTURE -> AdventureScreen(
                                     data = state.data,
                                     cosmetics = cosmetics,
+                                    rpgState = rpgState,
                                     isOfflineMode = isOfflineMode,
                                     currentCityId = currentCityId,
                                     playerPos = playerAdventurePos,
                                     myEmote = adventureEmote,
                                     onlinePlayers = onlineCityPlayers,
+                                    allAdventurePlayers = allAdventurePlayers,
                                     onMovePlayer = viewModel::movePlayerInCity,
                                     onEnterCity = viewModel::enterAdventureCity,
                                     onSendEmote = viewModel::sendAdventureEmote,
@@ -550,7 +635,16 @@ private fun AuthenticatedApp(
                                         viewModel.challengeCityOnlinePlayer(player)
                                         currentTab = MainTab.MULTIPLAYER
                                     },
-                                    onConnectGoogle = onRequestCloudSignIn
+                                    onOpenCharacterCreator = { showAvatarStudio = true },
+                                    onOpenObjectMenu = { objectMenuTab = it },
+                                    onOpenShop = { showCityShop = true },
+                                    onOpenHealCenter = { showHealCenter = true },
+                                    onDiscoverCityNpc = viewModel::discoverCityNpc,
+                                    onEnterHouse = { house -> viewModel.markHouseEntered(house.id) },
+                                    onAcceptHouseQuest = viewModel::acceptHouseQuest,
+                                    onClaimQuest = viewModel::claimQuestReward,
+                                    onConnectGoogle = onRequestCloudSignIn,
+                                    onBackToMainMenu = { currentTab = MainTab.ARENA }
                                 )
                                 MainTab.MULTIPLAYER -> MultiplayerHubScreen(
                                     isOfflineMode = isOfflineMode,
@@ -588,7 +682,8 @@ private fun AuthenticatedApp(
                                 MainTab.GAME_PASS -> GamePassScreen(
                                     data = state.data,
                                     onUpgradePass = viewModel::upgradeGamePass,
-                                    onClaimReward = viewModel::claimPassReward
+                                    onClaimReward = viewModel::claimPassReward,
+                                    onClaimAllRewards = viewModel::claimAllAvailablePassRewards
                                 )
                             }
                         }

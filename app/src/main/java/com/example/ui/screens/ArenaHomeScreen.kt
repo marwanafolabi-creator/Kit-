@@ -64,7 +64,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import androidx.compose.material.icons.rounded.Backpack
 import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.TextButton
@@ -74,7 +76,9 @@ import com.example.i18n.LocalAppStrings
 import com.example.model.ElementType
 import com.example.model.MatchRecord
 import com.example.model.MonsterCard
+import com.example.model.RpgInventoryState
 import com.example.ui.components.MonsterCardTile
+import com.example.ui.components.ObjectMenuTab
 import com.example.ui.components.PlayerAvatarPortrait
 import com.example.ui.components.ProfileEditDialog
 import com.example.ui.components.arenaAccentColor
@@ -97,6 +101,7 @@ fun ArenaHomeScreen(
     data: HomeDashboardData,
     matchHistory: List<MatchRecord>,
     cosmetics: PlayerCosmetics,
+    rpgState: RpgInventoryState = RpgInventoryState(),
     isOfflineMode: Boolean,
     soundEnabled: Boolean,
     currentLanguage: AppLanguage,
@@ -105,6 +110,7 @@ fun ArenaHomeScreen(
     onReplayIntro: () -> Unit,
     onStartAiBattle: () -> Unit,
     onOpenAdventure: () -> Unit,
+    onOpenObjectMenu: (ObjectMenuTab) -> Unit = {},
     onOpenMultiplayer: () -> Unit,
     onOpenCommunity: () -> Unit,
     onOpenGamePass: () -> Unit,
@@ -520,6 +526,45 @@ fun ArenaHomeScreen(
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold
                             )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { onOpenObjectMenu(ObjectMenuTab.POTIONS) },
+                                border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.75f)),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("home_object_menu_button")
+                            ) {
+                                Icon(Icons.Rounded.Backpack, contentDescription = null, tint = SolarGold, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = "Objet (${rpgState.totalPotions})",
+                                    color = SolarGold,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { onOpenObjectMenu(ObjectMenuTab.QUESTS) },
+                                border = BorderStroke(1.dp, ArcaneCyan.copy(alpha = 0.75f)),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("home_quests_button")
+                            ) {
+                                Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = ArcaneCyan, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = "Quêtes · ${rpgState.unlockedNpcCardIds.size}/15 PNJ",
+                                    color = ArcaneCyan,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }

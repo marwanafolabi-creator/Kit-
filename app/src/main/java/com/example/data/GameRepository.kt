@@ -635,9 +635,10 @@ class GameRepository(
             val cardIdToGrant = if (isPremiumTrack) reward.premiumCardId else reward.freeCardId
             val title = if (isPremiumTrack) reward.premiumTitle else reward.freeTitle
 
-            if (rewardType == RewardType.SHARDS && shardsToAdd > 0) {
+            if (shardsToAdd > 0) {
                 newShards += shardsToAdd
-            } else if (rewardType == RewardType.CARD && cardIdToGrant != null) {
+            }
+            if (rewardType == RewardType.CARD && cardIdToGrant != null) {
                 if (cardIdToGrant !in unlocked) {
                     unlocked.add(cardIdToGrant)
                     levels[cardIdToGrant] = 1L
@@ -1225,6 +1226,31 @@ class GameRepository(
         )
     }
 
+    fun observeAllAdventurePlayers(): Flow<List<OnlineCityPlayer>> = flow {
+        requireUserId()
+        val path = "adventure_presence"
+        emitAll(
+            db.collection("adventure_presence")
+                .limit(100)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(AdventurePresenceDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .map { it.toDomain() }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser != null) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
     suspend fun collectCityChest(userId: String, city: AdventureCitySpec): Result<String> {
         val path = "users/$userId"
         return try {
@@ -1238,7 +1264,7 @@ class GameRepository(
                 if (city.cityId.id in profile.collectedChestCities) {
                     throw IllegalStateException("Coffre de ${city.name} déjà ouvert.")
                 }
-                val updatedChests = (profile.collectedChestCities + city.cityId.id).distinct().take(10)
+                val updatedChests = (profile.collectedChestCities + city.cityId.id).distinct().take(20)
                 val updatedShards = (profile.shards + city.chestShards).coerceAtMost(1_000_000L)
                 tx.update(
                     userRef,
@@ -1282,14 +1308,17 @@ class GameRepository(
                 val notes = mutableListOf<String>()
 
                 if (encounterKind == "WILD" && targetCardId.isNotBlank()) {
+                    val city = com.example.model.AdventureWorldCatalog.cityById(cityId)
+                    val wildXp = city.wildRewardXp
+                    xp = (xp + wildXp).coerceAtMost(1_000_000L)
                     val base = SeedCatalog.cardById(targetCardId)
                     if (base != null && !base.isPaidTier && base.id !in unlocked) {
                         unlocked.add(base.id)
                         levels[base.id] = 1L
-                        notes.add("Carte sauvage capturée : ${base.name} !")
+                        notes.add("Carte sauvage capturée : ${base.name} (+$wildXp XP) !")
                     } else if (base != null) {
                         shards = (shards + 45L).coerceAtMost(1_000_000L)
-                        notes.add("Prime sauvage ${base.name} : +45 ✦ !")
+                        notes.add("Victoire sauvage ${base.name} : +45 ✦ & +$wildXp XP !")
                     }
                 } else if (encounterKind == "BOSS" && cityId.isNotBlank()) {
                     val city = com.example.model.AdventureWorldCatalog.cityById(cityId)
@@ -1311,13 +1340,52 @@ class GameRepository(
                         "xp" to xp,
                         "unlockedCardIds" to unlocked.distinct().take(120),
                         "cardLevels" to levels,
-                        "clearedCities" to cleared.distinct().take(10),
+                        "clearedCities" to cleared.distinct().take(20),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
                 notes.joinToString(" ")
             }.await()
             Result.success(msg)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adjustPlayerShards(
+        userId: String,
+        deltaShards: Long,
+        deltaXp: Long = 0L
+    ): Result<Long> {
+        val path = "users/$userId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            val userRef = db.collection("users").document(uid)
+            val nextBalance = db.runTransaction { tx ->
+                val snap = tx.get(userRef)
+                val profile = snap.toObject(UserProfileDoc::class.java)
+                    ?: throw IllegalStateException("Profil introuvable")
+                val updated = profile.shards + deltaShards
+                if (updated < 0L) {
+                    throw IllegalStateException("Éclats insuffisants (${-deltaShards} ✦ requis).")
+                }
+                val bounded = updated.coerceIn(0L, 1_000_000L)
+                val boundedXp = (profile.xp + deltaXp).coerceIn(0L, 1_000_000L)
+                tx.update(
+                    userRef,
+                    mapOf(
+                        "shards" to bounded,
+                        "xp" to boundedXp,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                bounded
+            }.await()
+            Result.success(nextBalance)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

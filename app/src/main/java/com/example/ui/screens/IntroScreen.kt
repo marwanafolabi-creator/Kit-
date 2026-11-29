@@ -7,9 +7,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -138,133 +140,210 @@ fun IntroScreen(
             .fillMaxSize()
             .background(ObsidianAbyss)
     ) {
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(horizontal = 20.dp, vertical = 14.dp)
-                .widthIn(max = 560.dp)
-                .align(Alignment.Center),
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 20.dp, vertical = 10.dp)
+                .widthIn(max = 860.dp)
+                .align(Alignment.Center)
         ) {
-            // Top Language Chips & Skip button
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            val isLandscape = maxWidth > maxHeight
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    AppLanguage.entries.forEach { lang ->
-                        val selected = lang == currentLanguage
-                        Surface(
-                            onClick = { onChangeLanguage(lang) },
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (selected) SolarGold else ObsidianElevated,
-                            border = BorderStroke(1.dp, if (selected) SolarGold else ObsidianBorder)
-                        ) {
-                            Text(
-                                text = lang.shortCode,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (selected) ObsidianAbyss else FrostWhite,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                            )
-                        }
-                    }
-                }
-                TextButton(
-                    onClick = onFinish,
-                    modifier = Modifier.testTag("intro_skip_button")
+                // Top Language Chips & Skip button
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(s.introSkip, color = MistSlate, style = MaterialTheme.typography.labelLarge)
-                }
-            }
-
-            // Center Pager
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            ) { page ->
-                val slide = slides[page]
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(vertical = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(260.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .border(2.dp, slide.accent.copy(alpha = 0.75f), RoundedCornerShape(24.dp))
-                    ) {
-                        Image(
-                            painter = painterResource(id = slide.imageRes),
-                            contentDescription = slide.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color.Transparent, ObsidianAbyss.copy(alpha = 0.88f))
-                                    )
-                                )
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = ObsidianAbyss.copy(alpha = 0.86f),
-                            border = BorderStroke(1.dp, slide.accent),
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(14.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        AppLanguage.entries.forEach { lang ->
+                            val selected = lang == currentLanguage
+                            Surface(
+                                onClick = { onChangeLanguage(lang) },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (selected) SolarGold else ObsidianElevated,
+                                border = BorderStroke(1.dp, if (selected) SolarGold else ObsidianBorder)
                             ) {
-                                Icon(slide.icon, contentDescription = null, tint = slide.accent, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = slide.badge,
+                                    text = lang.shortCode,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = slide.accent,
-                                    fontWeight = FontWeight.Bold
+                                    color = if (selected) ObsidianAbyss else FrostWhite,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                                 )
                             }
                         }
                     }
-
-                    Spacer(Modifier.height(22.dp))
-                    Text(
-                        text = slide.title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = slide.accent,
-                        fontWeight = FontWeight.ExtraBold,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = ObsidianCard,
-                        border = BorderStroke(1.dp, ObsidianBorder),
-                        modifier = Modifier.fillMaxWidth()
+                    TextButton(
+                        onClick = onFinish,
+                        modifier = Modifier.testTag("intro_skip_button")
                     ) {
-                        Text(
-                            text = slide.body,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = FrostWhite,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(16.dp)
-                        )
+                        Text(s.introSkip, color = MistSlate, style = MaterialTheme.typography.labelLarge)
                     }
                 }
-            }
+
+                // Center Pager
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) { page ->
+                    val slide = slides[page]
+                    if (isLandscape) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(18.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .border(2.dp, slide.accent.copy(alpha = 0.75f), RoundedCornerShape(20.dp))
+                            ) {
+                                Image(
+                                    painter = painterResource(id = slide.imageRes),
+                                    contentDescription = slide.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Brush.verticalGradient(listOf(Color.Transparent, ObsidianAbyss.copy(alpha = 0.88f))))
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = ObsidianAbyss.copy(alpha = 0.86f),
+                                    border = BorderStroke(1.dp, slide.accent),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(slide.icon, contentDescription = null, tint = slide.accent, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(slide.badge, style = MaterialTheme.typography.labelSmall, color = slide.accent, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1.1f),
+                                horizontalAlignment = Alignment.Start,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = slide.title,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = slide.accent,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = ObsidianCard,
+                                    border = BorderStroke(1.dp, ObsidianBorder),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = slide.body,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = FrostWhite,
+                                        modifier = Modifier.padding(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(260.dp)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .border(2.dp, slide.accent.copy(alpha = 0.75f), RoundedCornerShape(24.dp))
+                            ) {
+                                Image(
+                                    painter = painterResource(id = slide.imageRes),
+                                    contentDescription = slide.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(Color.Transparent, ObsidianAbyss.copy(alpha = 0.88f))
+                                            )
+                                        )
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = ObsidianAbyss.copy(alpha = 0.86f),
+                                    border = BorderStroke(1.dp, slide.accent),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(14.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(slide.icon, contentDescription = null, tint = slide.accent, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = slide.badge,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = slide.accent,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(Modifier.height(22.dp))
+                            Text(
+                                text = slide.title,
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = slide.accent,
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = ObsidianCard,
+                                border = BorderStroke(1.dp, ObsidianBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = slide.body,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = FrostWhite,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
 
             // Bottom Dots & Next/Enter Button
             Column(
@@ -302,7 +381,7 @@ fun IntroScreen(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
+                        .height(48.dp)
                         .testTag("intro_next_button")
                 ) {
                     Text(
@@ -312,6 +391,7 @@ fun IntroScreen(
                     Spacer(Modifier.width(8.dp))
                     Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
+            }
             }
         }
     }
