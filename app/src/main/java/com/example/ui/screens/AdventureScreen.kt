@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.WifiOff
@@ -71,6 +72,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,8 +80,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -98,6 +103,7 @@ import com.example.data.PlayerCosmetics
 import com.example.i18n.LocalAppStrings
 import com.example.model.AdventureCitySpec
 import com.example.model.AdventureQuest
+import com.example.model.AdventureSeason
 import com.example.model.AdventureWorldCatalog
 import com.example.model.CharacterAppearance
 import com.example.model.CityHouseSpec
@@ -113,6 +119,8 @@ import com.example.model.RpgCatalog
 import com.example.model.RpgInventoryState
 import com.example.model.SkinTone
 import com.example.model.WildCardSpawn
+import com.example.ui.components.ActiveBuildingInterior
+import com.example.ui.components.AdventureBuildingInteriorView
 import com.example.ui.components.AdventureCamera3D
 import com.example.ui.components.Character2DSprite
 import com.example.ui.components.HouseInteriorDialog
@@ -123,6 +131,7 @@ import com.example.ui.components.Projected3D
 import com.example.ui.components.artDrawableRes
 import com.example.ui.components.defaultAppearanceForAvatar
 import com.example.ui.components.draw3DCityWorld
+import com.example.ui.ScreenOrientationMode
 import com.example.ui.components.elementColor
 import com.example.ui.components.rarityColor
 import com.example.ui.theme.ArcaneCyan
@@ -170,6 +179,8 @@ fun AdventureScreen(
     onCollectChest: () -> Unit,
     onFightWildCard: (MonsterCard) -> Unit,
     onFightBoss: (AdventureCitySpec) -> Unit,
+    onFightRouteTrainer: (AdventureCitySpec) -> Unit = {},
+    onCycleSeason: () -> Unit = {},
     onChallengeOnlinePlayer: (OnlineCityPlayer) -> Unit,
     onOpenCharacterCreator: () -> Unit,
     onOpenObjectMenu: (ObjectMenuTab) -> Unit,
@@ -180,6 +191,8 @@ fun AdventureScreen(
     onAcceptHouseQuest: (CityHouseSpec) -> Unit = {},
     onClaimQuest: (AdventureQuest) -> Unit = {},
     onConnectGoogle: () -> Unit,
+    orientationMode: ScreenOrientationMode = ScreenOrientationMode.AUTO,
+    onCycleOrientation: () -> Unit = {},
     onBackToMainMenu: () -> Unit = {}
 ) {
     val s = LocalAppStrings.current
@@ -189,6 +202,8 @@ fun AdventureScreen(
     val chestCollected = city.cityId.id in data.profile.collectedChestCities
     val cityCleared = city.cityId.id in clearedSet
     val accentColor = remember(city) { Color(city.accentHex) }
+    val season = rpgState.currentSeason
+    val seasonColor = Color(season.accentHex)
 
     var displayX by remember(currentCityId) { mutableFloatStateOf(playerPos.first) }
     var displayY by remember(currentCityId) { mutableFloatStateOf(playerPos.second) }
@@ -200,7 +215,10 @@ fun AdventureScreen(
     var wildTimeSeconds by remember { mutableFloatStateOf(0f) }
 
     var activeWildEncounter by remember { mutableStateOf<WildEncounterPrompt?>(null) }
-    var activeHouseInterior by remember(currentCityId) { mutableStateOf<CityHouseSpec?>(null) }
+    var activeInterior by remember(currentCityId) { mutableStateOf<ActiveBuildingInterior?>(null) }
+    var pendingBuildingEntry by remember(currentCityId) { mutableStateOf<ActiveBuildingInterior?>(null) }
+    var houseQuestDialogSpec by remember(currentCityId) { mutableStateOf<CityHouseSpec?>(null) }
+    var doorReentryCooldownUntilMs by remember(currentCityId) { mutableLongStateOf(0L) }
     var showWorldMap by remember { mutableStateOf(false) }
     var showScholarDialog by remember { mutableStateOf(false) }
     var showOnlinePlayersDialog by remember { mutableStateOf(false) }
@@ -227,7 +245,16 @@ fun AdventureScreen(
                 activeWildEncounter?.let { dismissedUntilMs[it.spawn.spawnId] = System.currentTimeMillis() + 6500L }
                 activeWildEncounter = null
             }
-            activeHouseInterior != null -> activeHouseInterior = null
+            pendingBuildingEntry != null -> {
+                doorReentryCooldownUntilMs = System.currentTimeMillis() + 3000L
+                pendingBuildingEntry = null
+            }
+            houseQuestDialogSpec != null -> houseQuestDialogSpec = null
+            activeInterior != null -> {
+                doorReentryCooldownUntilMs = System.currentTimeMillis() + 2200L
+                activeInterior = null
+                heroFacing = HeroFacing.DOWN
+            }
             showOnlinePlayersDialog -> showOnlinePlayersDialog = false
             showWorldMap -> showWorldMap = false
             showScholarDialog -> showScholarDialog = false
@@ -246,64 +273,95 @@ fun AdventureScreen(
 
             val mountSpeedMul = rpgState.movementSpeedMultiplier
             val hold = heldCamDir
-            if (hold != null && hypot(hold.x, hold.y) > 0.08f) {
-                // Convert 360-degree camera-space analog stick (hold.x = right, hold.y = forward) to world norm deltas
-                val sinY = sin(camYawRad.toDouble()).toFloat()
-                val cosY = cos(camYawRad.toDouble()).toFloat()
-                val speed = 0.013f * mountSpeedMul
-                val worldDx = (hold.x * cosY - hold.y * sinY) * speed
-                val worldDy = (-hold.x * sinY - hold.y * cosY) * speed
-                val nx = (displayX + worldDx).coerceIn(0.06f, 0.94f)
-                val ny = (displayY + worldDy).coerceIn(0.08f, 0.90f)
-                displayX = nx
-                displayY = ny
-                targetX = nx
-                targetY = ny
-                val cam = AdventureCamera3D(displayX, displayY, camYawRad)
-                heroFacing = cam.facingFromNormalizedDelta(worldDx, worldDy)
-                SoundEffectsManager.playFootstep()
-                onMovePlayer(nx, ny)
-            } else {
-                val dx = targetX - displayX
-                val dy = targetY - displayY
-                val distToTarget = hypot(dx, dy)
-                if (distToTarget > 0.004f) {
-                    val step = 0.011f * mountSpeedMul
-                    val stepDx: Float
-                    val stepDy: Float
-                    if (distToTarget <= step) {
-                        stepDx = dx
-                        stepDy = dy
-                        displayX = targetX
-                        displayY = targetY
-                    } else {
-                        stepDx = (dx / distToTarget) * step
-                        stepDy = (dy / distToTarget) * step
-                        displayX = (displayX + stepDx).coerceIn(0.06f, 0.94f)
-                        displayY = (displayY + stepDy).coerceIn(0.08f, 0.90f)
-                        SoundEffectsManager.playFootstep()
-                    }
+            if (activeInterior == null && pendingBuildingEntry == null) {
+                if (hold != null && hypot(hold.x, hold.y) > 0.08f) {
+                    // Convert 360-degree camera-space analog stick (hold.x = right, hold.y = forward) to world norm deltas
+                    val sinY = sin(camYawRad.toDouble()).toFloat()
+                    val cosY = cos(camYawRad.toDouble()).toFloat()
+                    val speed = 0.013f * mountSpeedMul
+                    val worldDx = (hold.x * cosY - hold.y * sinY) * speed
+                    val worldDy = (-hold.x * sinY - hold.y * cosY) * speed
+                    val nx = (displayX + worldDx).coerceIn(0.06f, 0.94f)
+                    val ny = (displayY + worldDy).coerceIn(0.08f, 0.90f)
+                    displayX = nx
+                    displayY = ny
+                    targetX = nx
+                    targetY = ny
                     val cam = AdventureCamera3D(displayX, displayY, camYawRad)
-                    heroFacing = cam.facingFromNormalizedDelta(stepDx, stepDy)
-                    onMovePlayer(displayX, displayY)
+                    heroFacing = cam.facingFromNormalizedDelta(worldDx, worldDy)
+                    SoundEffectsManager.playFootstep()
+                    onMovePlayer(nx, ny)
+                } else {
+                    val dx = targetX - displayX
+                    val dy = targetY - displayY
+                    val distToTarget = hypot(dx, dy)
+                    if (distToTarget > 0.004f) {
+                        val step = 0.011f * mountSpeedMul
+                        val stepDx: Float
+                        val stepDy: Float
+                        if (distToTarget <= step) {
+                            stepDx = dx
+                            stepDy = dy
+                            displayX = targetX
+                            displayY = targetY
+                        } else {
+                            stepDx = (dx / distToTarget) * step
+                            stepDy = (dy / distToTarget) * step
+                            displayX = (displayX + stepDx).coerceIn(0.06f, 0.94f)
+                            displayY = (displayY + stepDy).coerceIn(0.08f, 0.90f)
+                            SoundEffectsManager.playFootstep()
+                        }
+                        val cam = AdventureCamera3D(displayX, displayY, camYawRad)
+                        heroFacing = cam.facingFromNormalizedDelta(stepDx, stepDy)
+                        onMovePlayer(displayX, displayY)
+                    }
                 }
             }
 
-            if (activeWildEncounter == null && activeHouseInterior == null && !showWorldMap && !showScholarDialog) {
+            if (activeWildEncounter == null && activeInterior == null && pendingBuildingEntry == null && houseQuestDialogSpec == null && !showWorldMap && !showScholarDialog) {
                 val now = System.currentTimeMillis()
-                for (spawn in city.wildSpawns) {
-                    val cooldownEnd = dismissedUntilMs[spawn.spawnId] ?: 0L
-                    if (now < cooldownEnd) continue
-                    val (wx, wy) = spawn.positionAt(wildTimeSeconds)
-                    if (hypot(displayX - wx, displayY - wy) < 0.068f) {
-                        val card = spawn.cardOrNull()
-                        if (card != null) {
+                if (now >= doorReentryCooldownUntilMs) {
+                    val atShopDoor = hypot(displayX - city.shopPos.first, displayY - city.shopPos.second) < 0.082f
+                    val atHealDoor = hypot(displayX - city.healCenterPos.first, displayY - city.healCenterPos.second) < 0.082f
+                    val enteredHouse = cityHouses.firstOrNull { h ->
+                        hypot(displayX - h.doorNormX, displayY - h.doorNormY) < 0.082f
+                    }
+                    when {
+                        atShopDoor -> {
                             targetX = displayX
                             targetY = displayY
                             heldCamDir = null
-                            SoundEffectsManager.playWildEncounter()
-                            activeWildEncounter = WildEncounterPrompt(spawn = spawn, card = card)
-                            break
+                            pendingBuildingEntry = ActiveBuildingInterior.Shop
+                        }
+                        atHealDoor -> {
+                            targetX = displayX
+                            targetY = displayY
+                            heldCamDir = null
+                            pendingBuildingEntry = ActiveBuildingInterior.HealCenter
+                        }
+                        enteredHouse != null -> {
+                            targetX = displayX
+                            targetY = displayY
+                            heldCamDir = null
+                            pendingBuildingEntry = ActiveBuildingInterior.House(enteredHouse)
+                        }
+                    }
+                }
+                if (activeInterior == null && pendingBuildingEntry == null) {
+                    for (spawn in city.wildSpawns) {
+                        val cooldownEnd = dismissedUntilMs[spawn.spawnId] ?: 0L
+                        if (now < cooldownEnd) continue
+                        val (wx, wy) = spawn.positionAt(wildTimeSeconds)
+                        if (hypot(displayX - wx, displayY - wy) < 0.068f) {
+                            val card = spawn.cardOrNull()
+                            if (card != null) {
+                                targetX = displayX
+                                targetY = displayY
+                                heldCamDir = null
+                                SoundEffectsManager.playWildEncounter()
+                                activeWildEncounter = WildEncounterPrompt(spawn = spawn, card = card)
+                                break
+                            }
                         }
                     }
                 }
@@ -312,10 +370,14 @@ fun AdventureScreen(
     }
 
     val distBoss = hypot(displayX - city.bossPos.first, displayY - city.bossPos.second)
+    val distRival = hypot(displayX - city.rivalTrainerPos.first, displayY - city.rivalTrainerPos.second)
     val distChest = hypot(displayX - city.chestPos.first, displayY - city.chestPos.second)
     val distGuide = hypot(displayX - city.guidePos.first, displayY - city.guidePos.second)
     val distShop = hypot(displayX - city.shopPos.first, displayY - city.shopPos.second)
     val distHeal = hypot(displayX - city.healCenterPos.first, displayY - city.healCenterPos.second)
+    val activeHabitatZone = city.natureZones.firstOrNull { z ->
+        hypot(displayX - z.normX, displayY - z.normY) <= z.radiusNorm + 0.025f
+    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -416,16 +478,66 @@ fun AdventureScreen(
                             )
                         }
                         Surface(
+                            onClick = onCycleSeason,
+                            shape = RoundedCornerShape(10.dp),
+                            color = seasonColor.copy(alpha = 0.20f),
+                            border = BorderStroke(1.2.dp, seasonColor),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("adventure_season_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                Text(
+                                    text = "${season.iconEmoji} ${season.labelFr}",
+                                    fontSize = 12.sp,
+                                    color = seasonColor,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                        Surface(
+                            onClick = onCycleOrientation,
+                            shape = RoundedCornerShape(10.dp),
+                            color = ArcaneCyan.copy(alpha = 0.18f),
+                            border = BorderStroke(1.2.dp, ArcaneCyan),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("adventure_orientation_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ScreenRotation,
+                                    contentDescription = "Rotation",
+                                    tint = ArcaneCyan,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = orientationMode.labelFr,
+                                    fontSize = 12.sp,
+                                    color = ArcaneCyan,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                        Surface(
                             onClick = { onOpenObjectMenu(ObjectMenuTab.POTIONS) },
                             shape = RoundedCornerShape(10.dp),
                             color = ObsidianElevated,
                             border = BorderStroke(1.2.dp, SolarGold.copy(alpha = 0.75f)),
-                            modifier = Modifier.testTag("adventure_object_menu_btn")
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("adventure_object_menu_btn")
                         ) {
-                            Text("🎒 Objet (${rpgState.totalPotions})", fontSize = 12.sp, color = SolarGold, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                Text("🎒 Sac (${rpgState.totalPotions})", fontSize = 12.sp, color = SolarGold, fontWeight = FontWeight.ExtraBold)
+                            }
                         }
                         Surface(
-                            onClick = onOpenShop,
+                            onClick = { pendingBuildingEntry = ActiveBuildingInterior.Shop },
                             shape = RoundedCornerShape(10.dp),
                             color = ObsidianElevated,
                             border = BorderStroke(1.2.dp, ArcaneCyan.copy(alpha = 0.75f)),
@@ -434,7 +546,7 @@ fun AdventureScreen(
                             Text("🛒 Magasin", fontSize = 12.sp, color = ArcaneCyan, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                         }
                         Surface(
-                            onClick = onOpenHealCenter,
+                            onClick = { pendingBuildingEntry = ActiveBuildingInterior.HealCenter },
                             shape = RoundedCornerShape(10.dp),
                             color = ObsidianElevated,
                             border = BorderStroke(1.2.dp, if (injuredCount > 0) CrimsonPyro else EarthColor.copy(alpha = 0.75f)),
@@ -680,54 +792,98 @@ fun AdventureScreen(
             }
 
             if (!isLandscapeCompact) {
-                // Quick RPG Dock: Menu Objet, Magasin, Centre de Soins, Quêtes
+                // Quick RPG Dock: Saison, Rotation, Menu Objet, Magasin, Centre de Soins, Quêtes
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    Surface(
+                        onClick = onCycleSeason,
+                        shape = RoundedCornerShape(10.dp),
+                        color = seasonColor.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, seasonColor),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("adventure_season_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("${season.iconEmoji} ${season.labelFr}", fontSize = 11.sp, color = seasonColor, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
+                    Surface(
+                        onClick = onCycleOrientation,
+                        shape = RoundedCornerShape(10.dp),
+                        color = ArcaneCyan.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, ArcaneCyan),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("adventure_orientation_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.ScreenRotation, contentDescription = "Rotation", tint = ArcaneCyan, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(orientationMode.labelFr, fontSize = 11.sp, color = ArcaneCyan, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
                     Surface(
                         onClick = { onOpenObjectMenu(ObjectMenuTab.POTIONS) },
                         shape = RoundedCornerShape(10.dp),
                         color = ObsidianCard,
                         border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.7f)),
-                        modifier = Modifier.weight(1f).testTag("adventure_object_menu_btn")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("adventure_object_menu_btn")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Rounded.Backpack, contentDescription = "Menu Objet", tint = SolarGold, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Objet (${rpgState.totalPotions})", fontSize = 10.sp, color = SolarGold, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("Sac (${rpgState.totalPotions})", fontSize = 11.sp, color = SolarGold, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
                     Surface(
-                        onClick = onOpenShop,
+                        onClick = { pendingBuildingEntry = ActiveBuildingInterior.Shop },
                         shape = RoundedCornerShape(10.dp),
                         color = ObsidianCard,
                         border = BorderStroke(1.dp, ArcaneCyan.copy(alpha = 0.7f)),
-                        modifier = Modifier.weight(1f).testTag("adventure_shop_btn")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("adventure_shop_btn")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Rounded.Storefront, contentDescription = "Magasin", tint = ArcaneCyan, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Magasin", fontSize = 10.sp, color = ArcaneCyan, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("Magasin", fontSize = 11.sp, color = ArcaneCyan, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
                     Surface(
-                        onClick = onOpenHealCenter,
+                        onClick = { pendingBuildingEntry = ActiveBuildingInterior.HealCenter },
                         shape = RoundedCornerShape(10.dp),
                         color = ObsidianCard,
                         border = BorderStroke(1.dp, if (injuredCount > 0) CrimsonPyro else EarthColor.copy(alpha = 0.7f)),
-                        modifier = Modifier.weight(1f).testTag("adventure_heal_center_btn")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("adventure_heal_center_btn")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -735,7 +891,7 @@ fun AdventureScreen(
                             Spacer(Modifier.width(4.dp))
                             Text(
                                 text = if (injuredCount > 0) "Soin ($injuredCount)" else "Soin",
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
                                 color = if (injuredCount > 0) CrimsonPyro else EarthColor,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1
@@ -747,10 +903,12 @@ fun AdventureScreen(
                         shape = RoundedCornerShape(10.dp),
                         color = ObsidianCard,
                         border = BorderStroke(1.dp, if (readyQuestsCount > 0) SolarGold else Color(0xFFB97BFF).copy(alpha = 0.7f)),
-                        modifier = Modifier.weight(1f).testTag("adventure_quests_btn")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("adventure_quests_btn")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -758,7 +916,7 @@ fun AdventureScreen(
                             Spacer(Modifier.width(4.dp))
                             Text(
                                 text = if (readyQuestsCount > 0) "Quêtes ($readyQuestsCount!)" else "Quêtes",
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
                                 color = if (readyQuestsCount > 0) SolarGold else Color(0xFFB97BFF),
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1
@@ -782,6 +940,37 @@ fun AdventureScreen(
                     .fillMaxSize()
                     .testTag("adventure_city_canvas")
             ) {
+                val currentInterior = activeInterior
+                if (currentInterior != null) {
+                    AdventureBuildingInteriorView(
+                        interior = currentInterior,
+                        city = city,
+                        playerName = data.profile.playerName,
+                        avatarElement = data.profile.avatarElement,
+                        cosmetics = cosmetics,
+                        rpgState = rpgState,
+                        heldStickDir = heldCamDir,
+                        timeSeconds = wildTimeSeconds,
+                        onOpenShopCounter = onOpenShop,
+                        onOpenHealCounter = onOpenHealCenter,
+                        onOpenHouseQuest = { spec -> houseQuestDialogSpec = spec },
+                        onExitBuilding = {
+                            doorReentryCooldownUntilMs = System.currentTimeMillis() + 1800L
+                            activeInterior = null
+                            heroFacing = HeroFacing.DOWN
+                            heldCamDir = null
+                            targetX = displayX
+                            targetY = displayY
+                        },
+                        analogStickOverlay = { stickModifier ->
+                            AnalogStick3D(
+                                accentColor = accentColor,
+                                onStickChanged = { vec -> heldCamDir = if (vec == Offset.Zero) null else vec },
+                                modifier = stickModifier.testTag("adventure_analog_stick")
+                            )
+                        }
+                    )
+                } else {
                 val density = LocalDensity.current
                 val widthPx = with(density) { maxWidth.toPx() }
                 val heightPx = with(density) { maxHeight.toPx() }
@@ -824,7 +1013,8 @@ fun AdventureScreen(
                         playerNormY = displayY,
                         targetNormX = targetX,
                         targetNormY = targetY,
-                        timeSec = wildTimeSeconds
+                        timeSec = wildTimeSeconds,
+                        season = season
                     )
                 }
 
@@ -978,8 +1168,12 @@ fun AdventureScreen(
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.clickable {
-                                if (distShop < 0.20f) onOpenShop()
-                                else {
+                                if (distShop < 0.20f) {
+                                    targetX = displayX
+                                    targetY = displayY
+                                    heldCamDir = null
+                                    pendingBuildingEntry = ActiveBuildingInterior.Shop
+                                } else {
                                     targetX = city.shopPos.first
                                     targetY = city.shopPos.second
                                 }
@@ -1026,8 +1220,12 @@ fun AdventureScreen(
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.clickable {
-                                if (distHeal < 0.20f) onOpenHealCenter()
-                                else {
+                                if (distHeal < 0.20f) {
+                                    targetX = displayX
+                                    targetY = displayY
+                                    heldCamDir = null
+                                    pendingBuildingEntry = ActiveBuildingInterior.HealCenter
+                                } else {
                                     targetX = city.healCenterPos.first
                                     targetY = city.healCenterPos.second
                                 }
@@ -1081,8 +1279,10 @@ fun AdventureScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier.clickable {
                                     if (distHouse < 0.16f) {
-                                        onEnterHouse(house)
-                                        activeHouseInterior = house
+                                        targetX = displayX
+                                        targetY = displayY
+                                        heldCamDir = null
+                                        pendingBuildingEntry = ActiveBuildingInterior.House(house)
                                     } else {
                                         targetX = house.doorNormX
                                         targetY = house.doorNormY
@@ -1186,6 +1386,60 @@ fun AdventureScreen(
                                 text = "👑 ${city.bossName}",
                                 fontSize = 9.sp,
                                 color = CrimsonPyro,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .background(ObsidianAbyss.copy(alpha = 0.88f), RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 4.dp)
+                            )
+                        }
+                    })
+                }
+
+                // 4b. 3D EvoCreo Route Rival Trainer ("!" Duel)
+                camera.project(
+                    AdventureCamera3D.normToWorldX(city.rivalTrainerPos.first),
+                    0f,
+                    AdventureCamera3D.normToWorldZ(city.rivalTrainerPos.second),
+                    widthPx,
+                    heightPx
+                )?.let { proj ->
+                    val rivalAppearance = remember(city.rivalTrainerAvatarId) { defaultAppearanceForAvatar(city.rivalTrainerAvatarId) }
+                    entities.add(Entity3DRenderItem("rival_trainer", proj) { sc ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clickable {
+                                    if (distRival < 0.18f) onFightRouteTrainer(city)
+                                    else {
+                                        targetX = city.rivalTrainerPos.first
+                                        targetY = city.rivalTrainerPos.second
+                                    }
+                                }
+                                .testTag("adventure_rival_trainer")
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = CrimsonPyro,
+                                border = BorderStroke(1.dp, SolarGold),
+                                modifier = Modifier.size(18.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("!", fontSize = 11.sp, color = FrostWhite, fontWeight = FontWeight.ExtraBold)
+                                }
+                            }
+                            Character2DSprite(
+                                appearance = rivalAppearance,
+                                facing = HeroFacing.DOWN,
+                                isWalking = false,
+                                auraColor = SolarGold,
+                                size = (48.dp * sc).coerceIn(30.dp, 60.dp)
+                            )
+                            Text(
+                                text = "⚔️ ${city.rivalTrainerName}",
+                                fontSize = 9.sp,
+                                color = SolarGold,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -1380,27 +1634,130 @@ fun AdventureScreen(
                     }
                 }
 
-                // Walk & 3D Orbit Instruction Chip (Top-Start)
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = ObsidianAbyss.copy(alpha = 0.84f),
-                    border = BorderStroke(1.dp, ObsidianBorder),
+                // EvoCreo Live Minimap Radar + Compact Hint (Top-Start)
+                Row(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(8.dp)
+                        .padding(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top
                 ) {
-                    Text(
-                        text = s.adventureWalkHint,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = FrostWhite,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = ObsidianAbyss.copy(alpha = 0.88f),
+                        border = BorderStroke(1.3.dp, accentColor.copy(alpha = 0.75f)),
                         modifier = Modifier
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                            .width(245.dp)
-                    )
+                            .size(width = 96.dp, height = 68.dp)
+                            .testTag("adventure_minimap_radar")
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize().padding(5.dp)) {
+                            val mw = size.width
+                            val mh = size.height
+                            // Nature habitats
+                            city.natureZones.forEach { z ->
+                                drawCircle(
+                                    color = EarthColor.copy(alpha = 0.35f),
+                                    radius = (z.radiusNorm * mw).coerceAtLeast(5f),
+                                    center = Offset(z.normX * mw, z.normY * mh)
+                                )
+                            }
+                            // Shop & Heal center markers
+                            drawCircle(color = ArcaneCyan, radius = 3.2f, center = Offset(city.shopPos.first * mw, city.shopPos.second * mh))
+                            drawCircle(color = EarthColor, radius = 3.2f, center = Offset(city.healCenterPos.first * mw, city.healCenterPos.second * mh))
+                            // Rival Trainer & Boss markers
+                            drawCircle(color = SolarGold, radius = 3.8f, center = Offset(city.rivalTrainerPos.first * mw, city.rivalTrainerPos.second * mh))
+                            drawCircle(color = CrimsonPyro, radius = 4.4f, center = Offset(city.bossPos.first * mw, city.bossPos.second * mh))
+                            // Chest marker if uncollected
+                            if (!chestCollected) {
+                                drawRect(
+                                    color = SolarGold,
+                                    topLeft = Offset(city.chestPos.first * mw - 3f, city.chestPos.second * mh - 3f),
+                                    size = Size(6f, 6f)
+                                )
+                            }
+                            // Pulsing Player Dot
+                            val pulse = 4.2f + 1.4f * sin((wildTimeSeconds * 5f).toDouble()).toFloat()
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.45f),
+                                radius = pulse,
+                                center = Offset(displayX * mw, displayY * mh)
+                            )
+                            drawCircle(
+                                color = FrostWhite,
+                                radius = 3.2f,
+                                center = Offset(displayX * mw, displayY * mh)
+                            )
+                        }
+                    }
+
+                    // Active EvoCreo Tall-Grass / Forest Habitat Radar Banner
+                    if (activeHabitatZone != null) {
+                        val zoneIcon = if (activeHabitatZone.kind == NatureZoneKind.FOREST) "🌲" else "🌿"
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = ObsidianAbyss.copy(alpha = 0.90f),
+                            border = BorderStroke(1.4.dp, EarthColor),
+                            modifier = Modifier.testTag("adventure_habitat_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "$zoneIcon ${activeHabitatZone.labelFr}",
+                                        fontSize = 11.sp,
+                                        color = EarthColor,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Text(
+                                        text = "${city.wildSpawns.size} chimères",
+                                        fontSize = 10.sp,
+                                        color = MistSlate
+                                    )
+                                }
+                                Button(
+                                    onClick = {
+                                        val pickedSpawn = city.wildSpawns.randomOrNull()
+                                        val pickedCard = pickedSpawn?.cardOrNull()
+                                        if (pickedSpawn != null && pickedCard != null) {
+                                            targetX = displayX
+                                            targetY = displayY
+                                            heldCamDir = null
+                                            SoundEffectsManager.playWildEncounter()
+                                            activeWildEncounter = WildEncounterPrompt(spawn = pickedSpawn, card = pickedCard)
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = EarthColor, contentColor = ObsidianAbyss),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(48.dp).testTag("adventure_search_grass_btn")
+                                ) {
+                                    Text("Chercher !", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                                }
+                            }
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = ObsidianAbyss.copy(alpha = 0.80f),
+                            border = BorderStroke(1.dp, ObsidianBorder)
+                        ) {
+                            Text(
+                                text = "${season.iconEmoji} ${season.labelFr} · ${s.adventureWalkHint}",
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = FrostWhite,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                                    .width(178.dp)
+                            )
+                        }
+                    }
                 }
 
                 // 3D Camera Orbit Controls (Top-End - Enlarged)
@@ -1474,6 +1831,7 @@ fun AdventureScreen(
                         }
                     }
                 }
+                }
             }
         }
 
@@ -1533,26 +1891,73 @@ fun AdventureScreen(
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                // EvoCreo Active Squad Strip ("Équipe")
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ObsidianCard,
+                    border = BorderStroke(1.dp, ObsidianBorder),
+                    modifier = Modifier.testTag("adventure_squad_strip")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Équipe",
+                            fontSize = 11.sp,
+                            color = MistSlate,
+                            fontWeight = FontWeight.Bold
+                        )
+                        data.deck.take(6).forEach { card ->
+                            val injured = card.id in rpgState.injuredCardIds
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .border(1.8.dp, if (injured) CrimsonPyro else EarthColor, CircleShape)
+                                    .background(ObsidianElevated)
+                            ) {
+                                Image(
+                                    painter = painterResource(id = artDrawableRes(card.artKey)),
+                                    contentDescription = card.name,
+                                    contentScale = ContentScale.Crop,
+                                    alpha = if (injured) 0.45f else 1f,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                    }
+                }
+
                 Button(
-                    onClick = { onFightBoss(city) },
+                    onClick = {
+                        if (distRival < 0.22f) onFightRouteTrainer(city)
+                        else onFightBoss(city)
+                    },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = CrimsonPyro,
-                        contentColor = FrostWhite
+                        containerColor = if (distRival < 0.22f) SolarGold else CrimsonPyro,
+                        contentColor = if (distRival < 0.22f) ObsidianAbyss else FrostWhite
                     ),
                     shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
                         .testTag("adventure_boss_button")
                 ) {
-                    Icon(Icons.Rounded.Shield, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.Rounded.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(5.dp))
                     Text(
-                        text = if (distBoss < 0.18f) s.adventureBossChallengeBtn else "${s.adventureBossLabel}: ${city.bossName}",
-                        fontSize = 15.sp,
+                        text = when {
+                            distRival < 0.22f -> "Défier ${city.rivalTrainerName}"
+                            distBoss < 0.18f -> s.adventureBossChallengeBtn
+                            else -> "${s.adventureBossLabel}: ${city.bossName}"
+                        },
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1565,7 +1970,7 @@ fun AdventureScreen(
                     },
                     border = BorderStroke(1.4.dp, if (chestCollected) ArcaneCyan else SolarGold),
                     shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
                         .height(48.dp)
                         .testTag("adventure_chest_button")
@@ -1574,13 +1979,13 @@ fun AdventureScreen(
                         imageVector = if (chestCollected) Icons.Rounded.AutoAwesome else Icons.Rounded.Inventory2,
                         contentDescription = null,
                         tint = if (chestCollected) ArcaneCyan else SolarGold,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(5.dp))
                     Text(
                         text = if (chestCollected) s.adventureGuideLabel else "+${city.chestShards} ✦",
                         color = if (chestCollected) ArcaneCyan else SolarGold,
-                        fontSize = 15.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1
                     )
@@ -1721,8 +2126,124 @@ fun AdventureScreen(
         }
     }
 
+    // Confirmation Dialog before entering Shop, Heal Center, or NPC House
+    val pendingEntry = pendingBuildingEntry
+    if (pendingEntry != null) {
+        val entryAccent = when (pendingEntry) {
+            ActiveBuildingInterior.Shop -> SolarGold
+            ActiveBuildingInterior.HealCenter -> EarthColor
+            is ActiveBuildingInterior.House -> Color(0xFFFFB74D)
+        }
+        val entryTitle = when (pendingEntry) {
+            ActiveBuildingInterior.Shop -> "Entrer dans le Magasin ?"
+            ActiveBuildingInterior.HealCenter -> "Entrer au Centre de Soins ?"
+            is ActiveBuildingInterior.House -> "Entrer dans ${pendingEntry.spec.houseTitleFr} ?"
+        }
+        val entryDesc = when (pendingEntry) {
+            ActiveBuildingInterior.Shop -> "Le Marchand vous propose des potions de soin et des cartes montures à l'intérieur."
+            ActiveBuildingInterior.HealCenter -> "L'Infirmière peut soigner gratuitement toutes vos chimères à l'intérieur."
+            is ActiveBuildingInterior.House -> "${pendingEntry.spec.npcName} (${pendingEntry.spec.npcRoleFr}) vous accueille chez lui pour discuter."
+        }
+        val entryIcon = when (pendingEntry) {
+            ActiveBuildingInterior.Shop -> Icons.Rounded.Storefront
+            ActiveBuildingInterior.HealCenter -> Icons.Rounded.LocalHospital
+            is ActiveBuildingInterior.House -> Icons.Rounded.Home
+        }
+        Dialog(
+            onDismissRequest = {
+                doorReentryCooldownUntilMs = System.currentTimeMillis() + 3000L
+                pendingBuildingEntry = null
+            }
+        ) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = ObsidianCard,
+                border = BorderStroke(1.8.dp, entryAccent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("building_entry_confirm_dialog")
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = entryAccent.copy(alpha = 0.18f),
+                        border = BorderStroke(1.5.dp, entryAccent),
+                        modifier = Modifier.size(54.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = entryIcon,
+                                contentDescription = entryTitle,
+                                tint = entryAccent,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = entryTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = entryAccent,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = entryDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = FrostWhite,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                doorReentryCooldownUntilMs = System.currentTimeMillis() + 3000L
+                                pendingBuildingEntry = null
+                            },
+                            border = BorderStroke(1.2.dp, MistSlate),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("confirm_enter_no")
+                        ) {
+                            Text("Non", color = MistSlate, fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            onClick = {
+                                if (pendingEntry is ActiveBuildingInterior.House) {
+                                    onEnterHouse(pendingEntry.spec)
+                                }
+                                activeInterior = pendingEntry
+                                pendingBuildingEntry = null
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = entryAccent,
+                                contentColor = ObsidianAbyss
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1.4f)
+                                .height(48.dp)
+                                .testTag("confirm_enter_yes")
+                        ) {
+                            Text("Oui, entrer", fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Enterable House Interior Dialog (Resident NPC + Quest)
-    val openHouse = activeHouseInterior
+    val openHouse = houseQuestDialogSpec
     if (openHouse != null) {
         HouseInteriorDialog(
             city = city,
@@ -1733,7 +2254,7 @@ fun AdventureScreen(
                 onAcceptHouseQuest(h)
             },
             onClaimQuest = onClaimQuest,
-            onDismiss = { activeHouseInterior = null }
+            onDismiss = { houseQuestDialogSpec = null }
         )
     }
 

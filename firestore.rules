@@ -154,7 +154,7 @@ service cloud.firestore {
              data.itemTitle is string && data.itemTitle.size() >= 1 && data.itemTitle.size() <= 60 &&
              data.amountFcfa in [300, 500, 700] &&
              data.shardAmount is int && data.shardAmount >= 0 && data.shardAmount <= 10000 &&
-             data.recipientWaveNumber == '0150604314' &&
+             data.recipientWaveNumber in ['0150604314', '0712607092'] &&
              data.senderWaveNumber is string && data.senderWaveNumber.size() >= 8 && data.senderWaveNumber.size() <= 20 &&
              data.waveTransactionRef is string && data.waveTransactionRef.size() >= 4 && data.waveTransactionRef.size() <= 64 &&
              data.waveTransactionRef.matches('^[a-zA-Z0-9_\\-]+$') &&

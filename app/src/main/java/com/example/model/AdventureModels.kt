@@ -47,6 +47,47 @@ data class WildCardSpawn(
     }
 }
 
+enum class AdventureSeason(
+    val id: String,
+    val labelFr: String,
+    val iconEmoji: String,
+    val accentHex: Long,
+    val effectHintFr: String
+) {
+    ETE(
+        id = "ete",
+        labelFr = "Été",
+        iconEmoji = "☀️",
+        accentHex = 0xFFF4B942,
+        effectHintFr = "Soleil d'Été · Fleurs & éclats dorés"
+    ),
+    PLUIE(
+        id = "pluie",
+        labelFr = "Pluie",
+        iconEmoji = "🌧️",
+        accentHex = 0xFF47CFFF,
+        effectHintFr = "Saison des Pluies · Averses & flaques"
+    ),
+    HIVER(
+        id = "hiver",
+        labelFr = "Hiver",
+        iconEmoji = "❄️",
+        accentHex = 0xFFE6FAFF,
+        effectHintFr = "Saison d'Hiver · Neige & givre boréal"
+    );
+
+    fun next(): AdventureSeason = when (this) {
+        ETE -> PLUIE
+        PLUIE -> HIVER
+        HIVER -> ETE
+    }
+
+    companion object {
+        fun fromId(raw: String?): AdventureSeason =
+            entries.firstOrNull { it.id == raw || it.name == raw } ?: ETE
+    }
+}
+
 enum class NatureZoneKind(val labelFr: String) {
     TALL_GRASS("Hautes Herbes"),
     FOREST("Forêt")
@@ -92,6 +133,32 @@ data class AdventureCitySpec(
 
     val wildRewardXp: Int
         get() = 45 + cityId.orderIndex * 10
+
+    val rivalTrainerPos: Pair<Float, Float>
+        get() = if (cityId.orderIndex % 2 == 0) 0.36f to 0.54f else 0.62f to 0.54f
+
+    val rivalTrainerName: String
+        get() = "Évocateur ${
+            listOf(
+                "Kael", "Nora", "Soren", "Lyna", "Tarek",
+                "Iris", "Darius", "Maya", "Zane", "Cléa",
+                "Ronan", "Éva", "Vex", "Yuna", "Ares"
+            )[(cityId.orderIndex - 1).coerceIn(0, 14)]
+        }"
+
+    val rivalTrainerAvatarId: String
+        get() = when (element) {
+            ElementType.FEU -> "pyro"
+            ElementType.GLACE -> "cryo"
+            ElementType.TERRE -> "terra"
+            ElementType.OMBRE -> "shadow"
+        }
+
+    val rivalRewardShards: Int
+        get() = 45 + cityId.orderIndex * 5
+
+    val rivalRewardXp: Int
+        get() = 70 + cityId.orderIndex * 12
 
     companion object {
         val defaultNatureZones: List<NatureZoneSpec> = listOf(

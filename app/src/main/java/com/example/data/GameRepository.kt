@@ -992,26 +992,37 @@ class GameRepository(
         playerName: String,
         target: WaveCheckoutTarget,
         senderWaveNumber: String,
-        transactionRef: String
+        transactionRef: String,
+        recipientNumber: String = WavePaymentService.MERCHANT_WAVE_NUMBER
     ): Result<WaveOrderInfo> {
         val orderId = "wave_${System.currentTimeMillis()}_${(1000..9999).random()}"
         val path = "wave_orders/$orderId"
         return try {
             val uid = requireUserId()
             check(uid == userId)
-            val safeSender = WavePaymentService.normalizeWaveSenderNumber(senderWaveNumber).take(20)
-            if (!WavePaymentService.isValidWaveSenderNumber(safeSender)) {
-                return Result.failure(IllegalArgumentException("Numéro Wave expéditeur invalide."))
+            val safeRecipient = if (recipientNumber.trim() in WavePaymentService.ALLOWED_RECIPIENT_NUMBERS) {
+                recipientNumber.trim()
+            } else {
+                WavePaymentService.MERCHANT_WAVE_NUMBER
+            }
+            val trimmedSender = senderWaveNumber.trim()
+            val safeSender = if (trimmedSender.startsWith("CB_")) {
+                trimmedSender.take(20)
+            } else {
+                WavePaymentService.normalizeWaveSenderNumber(trimmedSender).take(20)
+            }
+            if (!WavePaymentService.isValidWaveOrCardSender(safeSender)) {
+                return Result.failure(IllegalArgumentException("Numéro mobile ou carte masquée invalide."))
             }
             val safeRef = WavePaymentService.sanitizeTransactionRef(transactionRef)
             if (!WavePaymentService.isValidTransactionRef(safeRef)) {
-                return Result.failure(IllegalArgumentException("Référence de transaction Wave invalide (4-64 caractères alphanumériques)."))
+                return Result.failure(IllegalArgumentException("Référence de transaction invalide (4-64 caractères alphanumériques)."))
             }
             if (target.amountFcfa !in WavePaymentService.ALLOWED_PRICES_FCFA) {
                 return Result.failure(IllegalArgumentException("Tarif FCFA non autorisé."))
             }
 
-            // Prevent duplicate submission of the exact same Wave TX reference by the same user
+            // Prevent duplicate submission of the exact same TX reference by the same user
             val existingUserOrders = db.collection("wave_orders")
                 .whereEqualTo("userId", uid)
                 .limit(25)
@@ -1019,7 +1030,7 @@ class GameRepository(
                 .await()
                 .toObjects(WaveOrderDoc::class.java)
             if (existingUserOrders.any { it.waveTransactionRef.equals(safeRef, ignoreCase = true) && it.status != "rejected" }) {
-                return Result.failure(IllegalStateException("Cette référence Wave ($safeRef) a déjà été soumise."))
+                return Result.failure(IllegalStateException("Cette référence ($safeRef) a déjà été soumise."))
             }
 
             val safePlayer = playerName.trim().take(24).ifBlank { "Dompteur" }
@@ -1033,7 +1044,7 @@ class GameRepository(
                 "itemTitle" to safeTitle,
                 "amountFcfa" to target.amountFcfa.toLong(),
                 "shardAmount" to target.shardAmount.coerceIn(0, 10_000).toLong(),
-                "recipientWaveNumber" to WavePaymentService.MERCHANT_WAVE_NUMBER,
+                "recipientWaveNumber" to safeRecipient,
                 "senderWaveNumber" to safeSender,
                 "waveTransactionRef" to safeRef,
                 "waveSessionId" to "",
@@ -1054,7 +1065,7 @@ class GameRepository(
                     itemTitle = safeTitle,
                     amountFcfa = target.amountFcfa,
                     shardAmount = target.shardAmount,
-                    recipientWaveNumber = WavePaymentService.MERCHANT_WAVE_NUMBER,
+                    recipientWaveNumber = safeRecipient,
                     senderWaveNumber = safeSender,
                     waveTransactionRef = safeRef,
                     waveSessionId = "",
@@ -1325,12 +1336,17 @@ class GameRepository(
                     if (city.cityId.id !in cleared) {
                         cleared.add(city.cityId.id)
                         shards = (shards + city.bossRewardShards).coerceAtMost(1_000_000L)
-                        xp += city.bossRewardXp
+                        xp = (xp + city.bossRewardXp).coerceAtMost(1_000_000L)
                         notes.add("${city.name} conquise ! +${city.bossRewardShards} ✦ & +${city.bossRewardXp} XP !")
                     } else {
                         shards = (shards + 50L).coerceAtMost(1_000_000L)
                         notes.add("Champion de ${city.name} vaincu : +50 ✦ !")
                     }
+                } else if (encounterKind == "TRAINER" && cityId.isNotBlank()) {
+                    val city = com.example.model.AdventureWorldCatalog.cityById(cityId)
+                    shards = (shards + city.rivalRewardShards).coerceAtMost(1_000_000L)
+                    xp = (xp + city.rivalRewardXp).coerceAtMost(1_000_000L)
+                    notes.add("${city.rivalTrainerName} vaincu : +${city.rivalRewardShards} ✦ & +${city.rivalRewardXp} XP !")
                 }
 
                 tx.update(

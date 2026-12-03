@@ -171,12 +171,17 @@ fun BattleArenaScreen(
         }
     }
 
+    BackHandler(enabled = battle.winner != BattleWinner.NONE) {
+        onExitBattle()
+    }
+
     if (battle.winner != BattleWinner.NONE) {
         BattleResultDialog(
             winner = battle.winner,
             opponentName = battle.opponent.name,
             rewardSummary = battle.rewardSummary,
             adventureRewardNote = battle.adventureRewardNote,
+            isAdventure = battle.adventureCityId.isNotBlank(),
             onBackToArena = onExitBattle
         )
     }
@@ -363,8 +368,13 @@ fun BattleArenaScreen(
                                     } else if (battle.mode == BattleMode.CLOUD_MULTIPLAYER) {
                                         s.battleLiveRoom(battle.roomCode ?: "")
                                     } else if (adventureCity != null) {
-                                        val kindSuffix = if (battle.adventureEncounterKind == "WILD") " · 1v1" else ""
-                                        "Arène de ${adventureCity.name}$kindSuffix · ${s.battleTurn(battle.turnNumber)}"
+                                        val kindSuffix = when (battle.adventureEncounterKind) {
+                                            "WILD" -> " · 1v1 Sauvage"
+                                            "TRAINER" -> " · Duel Évocateur"
+                                            else -> ""
+                                        }
+                                        val seasonBadge = battle.adventureSeason?.let { " ${it.iconEmoji} ${it.labelFr}" } ?: ""
+                                        "Arène de ${adventureCity.name}$kindSuffix$seasonBadge · ${s.battleTurn(battle.turnNumber)}"
                                     } else {
                                         "${s.arenaName(battle.arenaTheme)} · ${s.battleTurn(battle.turnNumber)}"
                                     },
@@ -947,8 +957,13 @@ fun BattleArenaScreen(
                             } else if (battle.mode == BattleMode.CLOUD_MULTIPLAYER) {
                                 s.battleLiveRoom(battle.roomCode ?: "")
                             } else if (adventureCity != null) {
-                                val kindSuffix = if (battle.adventureEncounterKind == "WILD") " · Combat 1v1" else ""
-                                "Arène de ${adventureCity.name}$kindSuffix · ${s.battleTurn(battle.turnNumber)}"
+                                val kindSuffix = when (battle.adventureEncounterKind) {
+                                    "WILD" -> " · Combat 1v1"
+                                    "TRAINER" -> " · Duel Évocateur"
+                                    else -> ""
+                                }
+                                val seasonBadge = battle.adventureSeason?.let { " ${it.iconEmoji} ${it.labelFr}" } ?: ""
+                                "Arène de ${adventureCity.name}$kindSuffix$seasonBadge · ${s.battleTurn(battle.turnNumber)}"
                             } else {
                                 "${s.arenaName(battle.arenaTheme)} · ${s.battleTurn(battle.turnNumber)}"
                             },

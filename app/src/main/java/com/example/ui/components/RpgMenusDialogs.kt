@@ -361,7 +361,7 @@ fun ObjectMenuDialog(
                                         onOpenShop()
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = SolarGold, contentColor = ObsidianAbyss),
-                                    modifier = Modifier.fillMaxWidth().height(44.dp)
+                                    modifier = Modifier.fillMaxWidth().height(48.dp)
                                 ) {
                                     Icon(Icons.Rounded.Storefront, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))

@@ -362,8 +362,15 @@ test("Wave Mobile Money orders: enforce 300/500/700 FCFA, recipient 0150604314, 
     updatedAt: now,
   };
 
-  // Owner creates pending 300 FCFA order to 0150604314
+  // Owner creates pending 300 FCFA order to 0150604314 (Wave) and 0712607092 (Orange Money)
   await assertSucceeds(aliceDb.collection("wave_orders").doc("wave_1").set(validOrder));
+  await assertSucceeds(
+    aliceDb.collection("wave_orders").doc("orange_1").set({
+      ...validOrder,
+      recipientWaveNumber: "0712607092",
+      waveTransactionRef: "OM11223344",
+    })
+  );
 
   // Reject price tampering (e.g. 50 FCFA or 100 FCFA)
   await assertFails(

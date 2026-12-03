@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -96,6 +97,8 @@ import com.example.ui.theme.ObsidianElevated
 import com.example.ui.theme.SolarGold
 import com.example.viewmodel.HomeDashboardData
 
+import com.example.ui.ScreenOrientationMode
+
 @Composable
 fun ArenaHomeScreen(
     data: HomeDashboardData,
@@ -105,6 +108,8 @@ fun ArenaHomeScreen(
     isOfflineMode: Boolean,
     soundEnabled: Boolean,
     currentLanguage: AppLanguage,
+    orientationMode: ScreenOrientationMode = ScreenOrientationMode.AUTO,
+    onCycleOrientation: () -> Unit = {},
     onChangeLanguage: (AppLanguage) -> Unit,
     onToggleSound: () -> Unit,
     onReplayIntro: () -> Unit,
@@ -350,6 +355,34 @@ fun ArenaHomeScreen(
                             text = if (soundEnabled) s.soundOnLabel else s.soundOffLabel,
                             style = MaterialTheme.typography.labelMedium,
                             color = if (soundEnabled) EarthColor else MistSlate
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = onCycleOrientation,
+                    shape = RoundedCornerShape(12.dp),
+                    color = ObsidianCard,
+                    border = BorderStroke(1.dp, ArcaneCyan.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("arena_orientation_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ScreenRotation,
+                            contentDescription = "Rotation Portrait / Paysage",
+                            tint = ArcaneCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = orientationMode.labelFr,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ArcaneCyan
                         )
                     }
                 }

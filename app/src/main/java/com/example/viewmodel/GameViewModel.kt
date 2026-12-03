@@ -25,6 +25,7 @@ import com.example.i18n.LanguagePrefs
 import com.example.i18n.stringsFor
 import com.example.model.AdventureCitySpec
 import com.example.model.AdventureQuest
+import com.example.model.AdventureSeason
 import com.example.model.AdventureWorldCatalog
 import com.example.model.CityHouseSpec
 import com.example.model.CityId
@@ -692,6 +693,90 @@ class GameViewModel(
         }
     }
 
+    fun submitOrangeMoneyPayment(
+        target: WaveCheckoutTarget,
+        senderNumber: String,
+        transactionRef: String
+    ) {
+        if (isOfflineMode || repository == null) {
+            showMessage(currentStrings().waveOfflineNotice)
+            return
+        }
+        val dash = (dashboardState.value as? UiState.Success)?.data ?: return
+        if (!WavePaymentService.isValidWaveSenderNumber(senderNumber)) {
+            showMessage("Saisissez votre numéro Orange Money valide (8 à 15 chiffres).")
+            return
+        }
+        val cleanRef = WavePaymentService.sanitizeTransactionRef(transactionRef)
+        if (!WavePaymentService.isValidTransactionRef(cleanRef)) {
+            showMessage("Saisissez une référence / ID de transaction Orange Money valide (4 à 64 caractères).")
+            return
+        }
+        if (_waveCheckoutBusy.value) return
+        viewModelScope.launch {
+            _waveCheckoutBusy.value = true
+            try {
+                repository.createPendingWaveOrder(
+                    userId = currentUserId,
+                    playerName = dash.profile.playerName,
+                    target = target,
+                    senderWaveNumber = senderNumber,
+                    transactionRef = cleanRef,
+                    recipientNumber = WavePaymentService.MERCHANT_ORANGE_NUMBER
+                ).onSuccess {
+                    SoundEffectsManager.playTap()
+                    showMessage("Preuve Orange Money ($cleanRef) envoyée pour validation vers le ${WavePaymentService.MERCHANT_ORANGE_DISPLAY}.")
+                }.onFailure { err ->
+                    showMessage(err.message ?: "Erreur d'enregistrement Orange Money")
+                }
+            } finally {
+                _waveCheckoutBusy.value = false
+            }
+        }
+    }
+
+    fun submitCardPayment(
+        target: WaveCheckoutTarget,
+        maskedCardSender: String,
+        transactionRef: String
+    ) {
+        if (isOfflineMode || repository == null) {
+            showMessage(currentStrings().waveOfflineNotice)
+            return
+        }
+        val dash = (dashboardState.value as? UiState.Success)?.data ?: return
+        val safeMasked = maskedCardSender.trim()
+        if (!safeMasked.startsWith("CB_") || !WavePaymentService.isValidWaveOrCardSender(safeMasked)) {
+            showMessage("Informations de carte bancaire invalides.")
+            return
+        }
+        val cleanRef = WavePaymentService.sanitizeTransactionRef(transactionRef)
+        if (!WavePaymentService.isValidTransactionRef(cleanRef)) {
+            showMessage("Référence d'autorisation invalide.")
+            return
+        }
+        if (_waveCheckoutBusy.value) return
+        viewModelScope.launch {
+            _waveCheckoutBusy.value = true
+            try {
+                repository.createPendingWaveOrder(
+                    userId = currentUserId,
+                    playerName = dash.profile.playerName,
+                    target = target,
+                    senderWaveNumber = safeMasked,
+                    transactionRef = cleanRef
+                ).onSuccess {
+                    SoundEffectsManager.playTap()
+                    showMessage("Paiement par carte ($safeMasked · Réf $cleanRef) enregistré pour vérification.")
+                }.onFailure { err ->
+                    showMessage(err.message ?: "Erreur d'enregistrement carte bancaire")
+                }
+            } finally {
+                _waveCheckoutBusy.value = false
+            }
+        }
+    }
+
     fun verifyWaveOrderStatus(order: WaveOrderInfo) {
         if (isOfflineMode || repository == null) {
             showMessage(currentStrings().waveOfflineNotice)
@@ -711,9 +796,10 @@ class GameViewModel(
                         }
                         .onFailure { showMessage(it.message ?: "Validation impossible") }
                 } else if (order.status == "rejected") {
-                    showMessage("Paiement refusé pour ${order.itemTitle}. Vérifiez votre référence Wave.")
+                    showMessage("Paiement refusé pour ${order.itemTitle}. Vérifiez votre référence de paiement.")
                 } else {
-                    showMessage("Paiement vers ${WavePaymentService.MERCHANT_WAVE_NUMBER} en attente de validation marchande (Réf: ${order.waveTransactionRef.ifBlank { order.id }}).")
+                    val dest = order.recipientWaveNumber.ifBlank { WavePaymentService.MERCHANT_WAVE_NUMBER }
+                    showMessage("Paiement vers $dest en attente de validation marchande (Réf: ${order.waveTransactionRef.ifBlank { order.id }}).")
                 }
             } finally {
                 _waveCheckoutBusy.value = false
@@ -1137,7 +1223,8 @@ class GameViewModel(
             playerAvatarId = cos.avatarPreset.id,
             playerFrame = cos.frameStyle,
             city = city,
-            wildCard = wildCard
+            wildCard = wildCard,
+            season = _rpgState.value.currentSeason
         )
         _battleState.value = battle
         startTurnTimer()
@@ -1156,10 +1243,41 @@ class GameViewModel(
             playerAvatarId = cos.avatarPreset.id,
             playerFrame = cos.frameStyle,
             city = city,
-            wildCard = null
+            wildCard = null,
+            season = _rpgState.value.currentSeason
         )
         _battleState.value = battle
         startTurnTimer()
+    }
+
+    fun startRouteTrainerBattle(city: AdventureCitySpec) {
+        val data = (dashboardState.value as? UiState.Success)?.data ?: return
+        val cos = _cosmetics.value
+        _activeCloudDuelId.value = null
+        currentMatchSessionKey = "adv_trainer_${city.cityId.id}_${System.currentTimeMillis()}"
+        SoundEffectsManager.playSummon()
+        val battle = BattleEngine.createAdventureTrainerBattle(
+            playerName = data.profile.playerName,
+            playerDeck = data.deck,
+            playerElement = data.profile.avatarElement,
+            playerAvatarId = cos.avatarPreset.id,
+            playerFrame = cos.frameStyle,
+            city = city,
+            season = _rpgState.value.currentSeason
+        )
+        _battleState.value = battle
+        startTurnTimer()
+    }
+
+    fun cycleAdventureSeason() {
+        val next = _rpgState.value.currentSeason.next()
+        setAdventureSeason(next)
+    }
+
+    fun setAdventureSeason(season: AdventureSeason) {
+        SoundEffectsManager.playTap()
+        updateRpgState { st -> st.copy(currentSeason = season) }
+        showMessage("${season.iconEmoji} ${season.effectHintFr}")
     }
 
     // --- RPG Menu Objet, Potions, Magasin, Montures, Centre de Soins, Cartes PNJ & Quêtes ---
@@ -1754,11 +1872,14 @@ class GameViewModel(
         if (won) SoundEffectsManager.playVictory() else SoundEffectsManager.playDefeat()
 
         val fallenIds = finished.player.graveyard.map { it.id }.toSet()
-        if (fallenIds.isNotEmpty() || (won && finished.adventureEncounterKind == "WILD")) {
+        val wonWild = won && finished.adventureEncounterKind == "WILD"
+        val wonTrainer = won && finished.adventureEncounterKind == "TRAINER"
+        if (fallenIds.isNotEmpty() || wonWild || wonTrainer) {
             updateRpgState { st ->
                 st.copy(
                     injuredCardIds = st.injuredCardIds + fallenIds,
-                    wildBattlesWon = st.wildBattlesWon + if (won && finished.adventureEncounterKind == "WILD") 1 else 0
+                    wildBattlesWon = st.wildBattlesWon + if (wonWild) 1 else 0,
+                    trainerBattlesWon = st.trainerBattlesWon + if (wonTrainer) 1 else 0
                 )
             }
         }
@@ -1777,7 +1898,7 @@ class GameViewModel(
             val passTier = domain.passTier
             val baseXp = if (won) 140 else 65
             var earnedXp = (baseXp * passTier.xpMultiplier).toInt()
-            val earnedShards = if (won) 95 else 40
+            var earnedShards = if (won) 95 else 40
             val newStreak = if (won) doc.winStreak + 1 else 0L
             var newXp = doc.xp + earnedXp
             var newShards = doc.shards + earnedShards
@@ -1795,9 +1916,10 @@ class GameViewModel(
                 if (base != null && !base.isPaidTier && base.id !in unlocked) {
                     unlocked.add(base.id)
                     levels[base.id] = 1L
-                    adventureNote = "Carte sauvage capturée : ${base.name} (+$wildXp XP) !"
+                    adventureNote = "Chimère sauvage capturée : ${base.name} (+$wildXp XP) !"
                 } else if (base != null) {
                     newShards += 45L
+                    earnedShards += 45
                     adventureNote = "Victoire sauvage ${base.name} : +45 ✦ & +$wildXp XP !"
                 }
             } else if (won && finished.adventureEncounterKind == "BOSS" && finished.adventureCityId.isNotBlank()) {
@@ -1805,12 +1927,22 @@ class GameViewModel(
                 if (city.cityId.id !in cleared) {
                     cleared.add(city.cityId.id)
                     newShards += city.bossRewardShards
+                    earnedShards += city.bossRewardShards
                     newXp += city.bossRewardXp
+                    earnedXp += city.bossRewardXp
                     adventureNote = "${city.name} conquise ! +${city.bossRewardShards} ✦ & +${city.bossRewardXp} XP !"
                 } else {
                     newShards += 50L
+                    earnedShards += 50
                     adventureNote = "Champion de ${city.name} vaincu : +50 ✦ !"
                 }
+            } else if (won && finished.adventureEncounterKind == "TRAINER" && finished.adventureCityId.isNotBlank()) {
+                val city = AdventureWorldCatalog.cityById(finished.adventureCityId)
+                newShards += city.rivalRewardShards
+                earnedShards += city.rivalRewardShards
+                newXp += city.rivalRewardXp
+                earnedXp += city.rivalRewardXp
+                adventureNote = "${city.rivalTrainerName} vaincu : +${city.rivalRewardShards} ✦ & +${city.rivalRewardXp} XP !"
             }
 
             val updatedDoc = doc.copy(

@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -100,6 +101,8 @@ import com.example.ui.screens.GrimoireScreen
 import com.example.ui.screens.IntroPrefs
 import com.example.ui.screens.IntroScreen
 import com.example.ui.screens.MultiplayerHubScreen
+import com.example.ui.OrientationPrefs
+import com.example.ui.ScreenOrientationMode
 import com.example.ui.theme.ApexMonstresTheme
 import com.example.ui.theme.FrostWhite
 import com.example.ui.theme.MistSlate
@@ -153,6 +156,17 @@ fun AppContent() {
     var currentLanguage by remember { mutableStateOf(LanguagePrefs.load(context)) }
     val strings = remember(currentLanguage) { stringsFor(currentLanguage) }
     var showIntro by remember { mutableStateOf(!IntroPrefs.hasSeenIntro(context)) }
+    var orientationMode by remember { mutableStateOf(OrientationPrefs.load(context)) }
+
+    LaunchedEffect(orientationMode) {
+        (context as? Activity)?.requestedOrientation = orientationMode.androidOrientation
+    }
+
+    val onCycleOrientation: () -> Unit = {
+        val next = orientationMode.next()
+        orientationMode = next
+        OrientationPrefs.save(context, next)
+    }
 
     val onChangeLanguage: (AppLanguage) -> Unit = { lang ->
         currentLanguage = lang
@@ -203,6 +217,8 @@ fun AppContent() {
                     isOfflineMode = isOfflineMode,
                     displayName = activeName,
                     currentLanguage = currentLanguage,
+                    orientationMode = orientationMode,
+                    onCycleOrientation = onCycleOrientation,
                     onChangeLanguage = onChangeLanguage,
                     onReplayIntro = { showIntro = true },
                     onRequestCloudSignIn = { isOfflineMode = false }
@@ -218,6 +234,8 @@ private fun AuthenticatedApp(
     isOfflineMode: Boolean,
     displayName: String?,
     currentLanguage: AppLanguage,
+    orientationMode: ScreenOrientationMode,
+    onCycleOrientation: () -> Unit,
     onChangeLanguage: (AppLanguage) -> Unit,
     onReplayIntro: () -> Unit,
     onRequestCloudSignIn: () -> Unit
@@ -416,6 +434,12 @@ private fun AuthenticatedApp(
             onSubmitManualPayment = { sender, txRef ->
                 viewModel.submitManualWavePayment(activeWaveTarget, sender, txRef)
             },
+            onSubmitOrangePayment = { sender, txRef ->
+                viewModel.submitOrangeMoneyPayment(activeWaveTarget, sender, txRef)
+            },
+            onSubmitCardPayment = { maskedSender, txRef ->
+                viewModel.submitCardPayment(activeWaveTarget, maskedSender, txRef)
+            },
             onVerifyOrder = { order -> viewModel.verifyWaveOrderStatus(order) },
             onDismiss = { waveCheckoutTarget = null }
         )
@@ -593,6 +617,8 @@ private fun AuthenticatedApp(
                                     isOfflineMode = isOfflineMode,
                                     soundEnabled = soundEnabled,
                                     currentLanguage = currentLanguage,
+                                    orientationMode = orientationMode,
+                                    onCycleOrientation = onCycleOrientation,
                                     onChangeLanguage = onChangeLanguage,
                                     onToggleSound = viewModel::toggleSound,
                                     onReplayIntro = onReplayIntro,
@@ -631,6 +657,8 @@ private fun AuthenticatedApp(
                                     onCollectChest = viewModel::collectCurrentCityChest,
                                     onFightWildCard = viewModel::startWildCardBattle,
                                     onFightBoss = viewModel::startCityBossBattle,
+                                    onFightRouteTrainer = viewModel::startRouteTrainerBattle,
+                                    onCycleSeason = viewModel::cycleAdventureSeason,
                                     onChallengeOnlinePlayer = { player ->
                                         viewModel.challengeCityOnlinePlayer(player)
                                         currentTab = MainTab.MULTIPLAYER
@@ -644,6 +672,8 @@ private fun AuthenticatedApp(
                                     onAcceptHouseQuest = viewModel::acceptHouseQuest,
                                     onClaimQuest = viewModel::claimQuestReward,
                                     onConnectGoogle = onRequestCloudSignIn,
+                                    orientationMode = orientationMode,
+                                    onCycleOrientation = onCycleOrientation,
                                     onBackToMainMenu = { currentTab = MainTab.ARENA }
                                 )
                                 MainTab.MULTIPLAYER -> MultiplayerHubScreen(

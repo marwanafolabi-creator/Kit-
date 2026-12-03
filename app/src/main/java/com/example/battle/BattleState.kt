@@ -1,6 +1,7 @@
 package com.example.battle
 
 import com.example.data.MatchRewardSummary
+import com.example.model.AdventureSeason
 import com.example.model.ArenaTheme
 import com.example.model.AttackEffectKind
 import com.example.model.AvatarFrameStyle
@@ -109,5 +110,6 @@ data class BattleState(
     val adventureCityId: String = "",
     val adventureEncounterKind: String = "",
     val adventureTargetCardId: String = "",
-    val adventureRewardNote: String = ""
+    val adventureRewardNote: String = "",
+    val adventureSeason: AdventureSeason? = null
 )

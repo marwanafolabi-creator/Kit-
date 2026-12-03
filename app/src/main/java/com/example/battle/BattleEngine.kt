@@ -3,6 +3,8 @@ package com.example.battle
 import com.example.data.DuelBoardSlotDoc
 import com.example.data.DuelRoomDoc
 import com.example.data.SeedCatalog
+import com.example.model.AdventureCitySpec
+import com.example.model.AdventureSeason
 import com.example.model.AttackEffectKind
 import com.example.model.CardRarity
 import com.example.model.ElementType
@@ -93,8 +95,9 @@ object BattleEngine {
         playerElement: ElementType,
         playerAvatarId: String,
         playerFrame: com.example.model.AvatarFrameStyle,
-        city: com.example.model.AdventureCitySpec,
-        wildCard: MonsterCard?
+        city: AdventureCitySpec,
+        wildCard: MonsterCard?,
+        season: AdventureSeason? = null
     ): BattleState {
         val shuffledPlayerDeck = (playerDeck + playerDeck).shuffled(Random(System.currentTimeMillis()))
         val playerHand = shuffledPlayerDeck.take(4)
@@ -188,12 +191,77 @@ object BattleEngine {
                 graveyard = emptyList()
             ),
             combatLog = listOf(
-                if (isWild) "${city.name} · Combat 1v1 contre ${wildCard!!.name} (+${city.wildRewardXp} XP)"
+                if (isWild) "${city.name} · Combat 1v1 contre ${wildCard!!.name} !"
                 else "${city.name} · $playerName vs $oppName"
             ),
             adventureCityId = city.cityId.id,
             adventureEncounterKind = if (isWild) "WILD" else "BOSS",
-            adventureTargetCardId = wildCard?.id ?: ""
+            adventureTargetCardId = wildCard?.id ?: "",
+            adventureSeason = season
+        )
+    }
+
+    fun createAdventureTrainerBattle(
+        playerName: String,
+        playerDeck: List<MonsterCard>,
+        playerElement: ElementType,
+        playerAvatarId: String,
+        playerFrame: com.example.model.AvatarFrameStyle,
+        city: AdventureCitySpec,
+        season: AdventureSeason? = null
+    ): BattleState {
+        val shuffledPlayerDeck = (playerDeck + playerDeck).shuffled(Random(System.currentTimeMillis()))
+        val playerHand = shuffledPlayerDeck.take(4)
+        val playerDraw = shuffledPlayerDeck.drop(4)
+
+        val order = city.cityId.orderIndex
+        val trainerDeck = city.bossDeckCardIds.take(4).mapNotNull { SeedCatalog.cardById(it) }
+            .ifEmpty { SeedCatalog.aiAvailablePool.take(4) }
+        val scaledLevel = (order * 2).coerceIn(1, 18)
+        val leveledDeck = trainerDeck.map { it.copy(level = scaledLevel) }
+        val shuffledOpp = (leveledDeck + leveledDeck).shuffled()
+
+        return BattleState(
+            mode = BattleMode.AI_TACTICAL,
+            arenaTheme = city.arenaTheme,
+            playerAvatarId = playerAvatarId,
+            playerFrame = playerFrame,
+            opponentAvatarId = city.rivalTrainerAvatarId,
+            opponentFrame = com.example.model.AvatarFrameStyle.SOLAR_CROWN,
+            turnNumber = 1,
+            isPlayerTurn = true,
+            turnSecondsRemaining = 30,
+            playerElement = playerElement,
+            heroPowerUsed = false,
+            player = CombatantState(
+                uid = "local_player",
+                name = playerName,
+                hp = 25,
+                maxHp = 25,
+                mana = 3,
+                maxMana = 3,
+                board = listOf(null, null, null),
+                hand = playerHand,
+                drawPile = playerDraw,
+                graveyard = emptyList()
+            ),
+            opponent = CombatantState(
+                uid = "trainer_${city.cityId.id}",
+                name = city.rivalTrainerName,
+                hp = 18 + order * 2,
+                maxHp = 18 + order * 2,
+                mana = 3,
+                maxMana = 3,
+                board = listOf(null, null, null),
+                hand = shuffledOpp.take(4),
+                drawPile = shuffledOpp.drop(4),
+                graveyard = emptyList()
+            ),
+            combatLog = listOf("Défi Évocateur · ${city.rivalTrainerName} (${city.name}) !"),
+            adventureCityId = city.cityId.id,
+            adventureEncounterKind = "TRAINER",
+            adventureTargetCardId = "",
+            adventureSeason = season
         )
     }
 

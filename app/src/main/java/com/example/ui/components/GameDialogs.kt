@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,8 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -44,7 +47,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
@@ -66,6 +71,7 @@ import com.example.model.MonsterCard
 import com.example.model.WaveOrderInfo
 import com.example.model.WaveShopPack
 import com.example.model.formatFcfa
+import com.example.payments.WavePaymentService
 import com.example.ui.theme.ArcaneCyan
 import com.example.ui.theme.CrimsonPyro
 import com.example.ui.theme.EarthColor
@@ -598,118 +604,191 @@ fun BattleResultDialog(
     opponentName: String,
     rewardSummary: MatchRewardSummary?,
     adventureRewardNote: String = "",
+    isAdventure: Boolean = false,
     onBackToArena: () -> Unit
 ) {
     val s = LocalAppStrings.current
     val isVictory = winner == BattleWinner.PLAYER
-    Dialog(onDismissRequest = {}) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = ObsidianCard,
-            border = BorderStroke(2.dp, if (isVictory) SolarGold else CrimsonPyro),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Icon(
-                    imageVector = if (isVictory) Icons.Rounded.EmojiEvents else Icons.Rounded.AutoAwesome,
-                    contentDescription = null,
-                    tint = if (isVictory) SolarGold else CrimsonPyro,
-                    modifier = Modifier.size(48.dp)
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = if (isVictory) s.battleVictoryTitle else s.battleDefeatTitle,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = if (isVictory) SolarGold else CrimsonPyro
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = if (isVictory) s.battleVictoryDesc(opponentName) else s.battleDefeatDesc(opponentName),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MistSlate,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(16.dp))
+    val returnLabel = if (isAdventure) "Revenir à l'Aventure" else s.battleBackToArena
 
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = ObsidianElevated,
-                    modifier = Modifier.fillMaxWidth()
+    Dialog(
+        onDismissRequest = onBackToArena,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            val maxDialogHeight = (maxHeight - 8.dp).coerceAtLeast(240.dp)
+            val isCompactLandscape = maxWidth > maxHeight || maxHeight < 480.dp
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = ObsidianCard,
+                border = BorderStroke(2.dp, if (isVictory) SolarGold else CrimsonPyro),
+                modifier = Modifier
+                    .widthIn(max = if (isCompactLandscape) 540.dp else 440.dp)
+                    .fillMaxWidth()
+                    .heightIn(max = maxDialogHeight)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = if (isCompactLandscape) 12.dp else 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(
-                            text = s.battleRewardsTitle,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = ArcaneCyan
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = "+${rewardSummary?.xpEarned ?: if (isVictory) 140 else 65} XP",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = ArcaneCyan
+                        if (isCompactLandscape) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isVictory) Icons.Rounded.EmojiEvents else Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = if (isVictory) SolarGold else CrimsonPyro,
+                                    modifier = Modifier.size(38.dp)
                                 )
-                                Text(s.navPass, style = MaterialTheme.typography.bodySmall, color = MistSlate)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (isVictory) s.battleVictoryTitle else s.battleDefeatTitle,
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = if (isVictory) SolarGold else CrimsonPyro,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Text(
+                                        text = if (isVictory) s.battleVictoryDesc(opponentName) else s.battleDefeatDesc(opponentName),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MistSlate
+                                    )
+                                }
                             }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = "+${rewardSummary?.shardsEarned ?: if (isVictory) 95 else 40}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = SolarGold
-                                )
-                                Text(s.shardsLabel, style = MaterialTheme.typography.bodySmall, color = MistSlate)
-                            }
-                        }
-                        if (rewardSummary != null && rewardSummary.newLevel > rewardSummary.previousLevel) {
+                        } else {
+                            Icon(
+                                imageVector = if (isVictory) Icons.Rounded.EmojiEvents else Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = if (isVictory) SolarGold else CrimsonPyro,
+                                modifier = Modifier.size(46.dp)
+                            )
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text = s.battleNewPassLevel(rewardSummary.newLevel),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = EarthColor
+                                text = if (isVictory) s.battleVictoryTitle else s.battleDefeatTitle,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = if (isVictory) SolarGold else CrimsonPyro,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = if (isVictory) s.battleVictoryDesc(opponentName) else s.battleDefeatDesc(opponentName),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MistSlate,
+                                textAlign = TextAlign.Center
                             )
                         }
-                        if (adventureRewardNote.isNotBlank()) {
-                            Spacer(Modifier.height(8.dp))
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = EarthColor.copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, EarthColor.copy(alpha = 0.7f)),
-                                modifier = Modifier.fillMaxWidth()
+
+                        Spacer(Modifier.height(if (isCompactLandscape) 10.dp else 14.dp))
+
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = ObsidianElevated,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = if (isCompactLandscape) 10.dp else 14.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = adventureRewardNote,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = EarthColor,
-                                    textAlign = TextAlign.Center,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    text = s.battleRewardsTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = ArcaneCyan
                                 )
+                                Spacer(Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceEvenly
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            text = "+${rewardSummary?.xpEarned ?: if (isVictory) 140 else 65} XP",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = ArcaneCyan,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        Text(s.navPass, style = MaterialTheme.typography.bodySmall, color = MistSlate)
+                                    }
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            text = "+${rewardSummary?.shardsEarned ?: if (isVictory) 95 else 40}",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = SolarGold,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        Text(s.shardsLabel, style = MaterialTheme.typography.bodySmall, color = MistSlate)
+                                    }
+                                }
+                                if (rewardSummary != null && rewardSummary.newLevel > rewardSummary.previousLevel) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = s.battleNewPassLevel(rewardSummary.newLevel),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = EarthColor
+                                    )
+                                }
+                                if (adventureRewardNote.isNotBlank()) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = EarthColor.copy(alpha = 0.16f),
+                                        border = BorderStroke(1.dp, EarthColor.copy(alpha = 0.7f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = adventureRewardNote,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = EarthColor,
+                                            textAlign = TextAlign.Center,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
-                }
 
-                Spacer(Modifier.height(18.dp))
-                Button(
-                    onClick = onBackToArena,
-                    colors = ButtonDefaults.buttonColors(containerColor = SolarGold, contentColor = ObsidianAbyss),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("battle_finish_return_button")
-                ) {
-                    Text(s.battleBackToArena, style = MaterialTheme.typography.labelLarge)
+                    Spacer(Modifier.height(if (isCompactLandscape) 10.dp else 14.dp))
+                    Button(
+                        onClick = onBackToArena,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isVictory) SolarGold else CrimsonPyro,
+                            contentColor = if (isVictory) ObsidianAbyss else FrostWhite
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("battle_finish_return_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = returnLabel,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = returnLabel,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
                 }
             }
         }
@@ -799,7 +878,7 @@ fun BoutiqueShopDialog(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "Wave · 0150604314",
+                                        text = "Carte · Wave · Orange Money (≈ ${WavePaymentService.estimateEurLabel(pack.priceFcfa)})",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = accent
                                     )
@@ -926,7 +1005,11 @@ fun BoutiqueShopDialog(
                                                     fontWeight = FontWeight.Bold
                                                 )
                                                 Text(
-                                                    text = "Wave: ${order.senderWaveNumber} · Réf: ${order.waveTransactionRef}",
+                                                    text = when {
+                                                        order.senderWaveNumber.startsWith("CB_") -> "Carte: ${order.senderWaveNumber} · Réf: ${order.waveTransactionRef}"
+                                                        order.recipientWaveNumber == WavePaymentService.MERCHANT_ORANGE_NUMBER -> "Orange (07 12 60 70 92): ${order.senderWaveNumber} · Réf: ${order.waveTransactionRef}"
+                                                        else -> "Wave: ${order.senderWaveNumber} · Réf: ${order.waveTransactionRef}"
+                                                    },
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = ArcaneCyan
                                                 )
